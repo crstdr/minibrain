@@ -4,6 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
+| [0.10-alpha.5](https://github.com/crstdr/minibrain/compare/v0.10-alpha.4...v0.10-alpha.5) | nothing. |
 | [0.10-alpha.4](https://github.com/crstdr/minibrain/compare/v0.10-alpha.3...v0.10-alpha.4) | nothing. |
 | [0.10-alpha.3](https://github.com/crstdr/minibrain/compare/v0.10-alpha.2...v0.10-alpha.3) | `AGENTS.md` Memory rules (Awaiting acknowledgment), Resume and Checkpoint step 2; `MEMORY.md` drops its Awaiting acknowledgment section. Move existing entries into `collection.awaiting-acknowledgment/`. |
 | [0.10-alpha.2](https://github.com/crstdr/minibrain/compare/v0.10-alpha.1...v0.10-alpha.2) | nothing. |
@@ -34,6 +35,11 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.4.2](https://github.com/crstdr/minibrain/compare/v0.3.1...v0.4.2) | nothing |
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
+
+## 0.10-alpha.5
+
+- Agents Map shows where each registered inbox sends its notices. If the intended session is unavailable, its notices go to the top-bar Attention list instead of a similarly named agent.
+- The upgrade guide includes a complete acknowledgment example and checks the migrated inbox with the target release’s tools.
 
 ## 0.10-alpha.4
 
