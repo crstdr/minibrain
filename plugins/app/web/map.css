@@ -577,7 +577,7 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
 }
 .open-chip.alert, .rm-chip.alert {
   border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
-  transform: scale(min(var(--att-scale, 1), 1.85));
+  transform: scale(min(var(--att-scale, 1), 1.35));
 }
 .open-chip.alert:hover, .rm-chip.alert:hover {
   border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
@@ -591,6 +591,7 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
 #world.tight .ack-pill,
 #world.tight .open-chip,
 #world.tight .rm-chip { padding: 0 4px; gap: 2px; }
+#world.tight .open-chip.alert, #world.tight .rm-chip.alert { transform: scale(min(var(--att-scale, 1), 1.85)); }
 #tip .t-roadmaps { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 #tip .t-rm-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
