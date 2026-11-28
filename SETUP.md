@@ -103,7 +103,7 @@ The core install never requires plugins. Add one only on request: [minibrain app
 ## Upgrading
 
 1. Read the destination's instructions and adoption record: note the adopted ref and its local adaptations. Obtain upgrade authority; preserve unfinished work and keep other writers read-only during protocol changes.
-2. Inspect the upstream delta outside the destination: `git diff <adopted-ref> <target-ref> -- starter hosts plugins`, or the corresponding GitHub compare view. Read changed source files. Then run `python3 tools/upgrade_diff.py <target-ref> <brain-dir> [--from <adopted-ref>]` from the clone. In step 3, account for every line it does not mark `have`. Use the recorded commit even if untagged; if unavailable, disclose the missing baseline rather than assume the nearest release. For pre-0.3.0 installations or those without a recorded minibrain ref, follow this guide's adaptation process while preserving existing memory and local rules.
+2. Inspect the upstream delta outside the destination: `git diff <adopted-ref> <target-ref> -- starter hosts plugins`, or the corresponding GitHub compare view. Read changed source files. In a separate minibrain clone checked out at the target ref, run `python3 tools/upgrade_diff.py HEAD <brain-dir> [--from <adopted-ref>]`. In step 3, account for every line it does not mark `have`. Use the recorded commit even if untagged; if unavailable, disclose the missing baseline rather than assume the nearest release. For pre-0.3.0 installations or those without a recorded minibrain ref, follow this guide's adaptation process while preserving existing memory and local rules.
 3. Compare each upstream change with the matching local file: skip it if already fully present; take it where the local text still equals the adopted ref; merge where adapted; ask the user about a change that conflicts with a local rule. Keep local rules pending resolution; report any unapplied upstream changes. Preserve user knowledge, standing rules and adaptations; move an existing `<principles>` block's rules into `<standing_rules>` intact. Inspect newly managed paths before replacing the helper. Update installed plugins by their SETUP's Update steps. A new release grants no authority to migrate, install or publish.
 4. Check references to changed sections, commands and skills. Verify each recorded local adaptation against the merged files; changes or removals require approval. Verify helper configuration and coverage match the installed layout.
 5. Run applicable [acceptance checks](#verify-the-installation), using the installed helper or verified equivalent. Verify before recording the adopted target ref, local adaptations and unapplied upstream changes; disclose remaining verification gaps. All writers reload before overlap resumes.
@@ -111,6 +111,22 @@ The core install never requires plugins. Add one only on request: [minibrain app
 From 0.9, history lives in `git log`. Move an existing `CHANGELOG.md` to `archive/changelog-<YYYY-MM-DD>.md` (the date of the move), add the first line "Archived <YYYY-MM-DD>; history continues in `git log`.", and remove local rules that require updating it. If the local Resume reads its latest entries, replace that read with `git log -3 --date=short --format='%ad %s%n%b'`.
 
 Legacy root notes and `topics/` remain supported; folder-space features apply only under `spaces/`. Retain `Map.md` with a matching `MAP_FILE` setting, or agree a file/link migration; case-only renames may need an intermediate name. Existing installations may retain `kb.py`; rename only during an authorised upgrade and update command references together. Retained helper lacks `commit`? Keep the earlier Checkpoint steps 4–5: `check --staged` unpiped, the commit chained with `&&`, then `check` unpiped.
+
+### Migrating acknowledgments
+
+Move pending entries from the old Awaiting acknowledgment list in `MEMORY.md` into `collection.awaiting-acknowledgment/<id>.md`, keeping their original dates and evidence. An unexpected production rollback merits a notice; moving notices belongs in the migration report. An empty inbox is valid.
+
+Example: `collection.awaiting-acknowledgment/production-rollback.md`
+
+```markdown
+# Production release rolled back
+- state: awaiting-user
+- date: 2026-11-28
+- by: Release lead
+- source: releases.md#rollback @ previous release restored in production
+```
+
+If records migrated, validate the committed destination inbox from the target clone: `python3 -B plugins/app/tasks.py --collection "<brain-dir>/collection.awaiting-acknowledgment" check`. Reconcile its pending outcomes with the original list.
 
 ## Implementation limits
 
