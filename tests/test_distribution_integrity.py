@@ -118,7 +118,6 @@ class CopiedTemplateSmokeTests(unittest.TestCase):
                 "current goal": "Choose the next synthetic task",
                 "area": "Synthetic memory",
                 "user-assigned agent name": "TestWriter",
-                "notable outcome": "Established synthetic project memory",
                 "assignment date": "2026-01-01",
                 "scope and overlap constraints": "One writer; helpers read-only",
                 "subject": "Next task",
