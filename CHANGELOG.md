@@ -4,6 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
+| [0.10-alpha.3](https://github.com/crstdr/minibrain/compare/v0.10-alpha.2...v0.10-alpha.3) | `AGENTS.md` Memory rules (Awaiting acknowledgment), Resume and Checkpoint step 2; `MEMORY.md` drops its Awaiting acknowledgment section. Move existing entries into `collection.awaiting-acknowledgment/`. |
 | [0.10-alpha.2](https://github.com/crstdr/minibrain/compare/v0.10-alpha.1...v0.10-alpha.2) | nothing. |
 | [0.10-alpha.1](https://github.com/crstdr/minibrain/compare/v0.9.1...v0.10-alpha.1) | nothing. RepoPrompt CE block (`hosts/repoprompt.md`): new MAP line. |
 | [0.9.1](https://github.com/crstdr/minibrain/compare/v0.9...v0.9.1) | nothing. The Agents Map demo and its fixes are outside `starter/`. |
@@ -32,6 +33,11 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.4.2](https://github.com/crstdr/minibrain/compare/v0.3.1...v0.4.2) | nothing |
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
+
+## 0.10-alpha.3
+
+- Awaiting acknowledgment moves into `collection.awaiting-acknowledgment/`: one short note per outcome, closed when the user has seen it, with a default bar agents refine with the user.
+- minibrain app: a bell for unseen acknowledgments, a play, pause or error sign for each agent's status, and one task count per box; moving lines mean only active links.
 
 ## 0.10-alpha.2
 
