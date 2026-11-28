@@ -4,6 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
+| [0.10-alpha.4](https://github.com/crstdr/minibrain/compare/v0.10-alpha.3...v0.10-alpha.4) | nothing. |
 | [0.10-alpha.3](https://github.com/crstdr/minibrain/compare/v0.10-alpha.2...v0.10-alpha.3) | `AGENTS.md` Memory rules (Awaiting acknowledgment), Resume and Checkpoint step 2; `MEMORY.md` drops its Awaiting acknowledgment section. Move existing entries into `collection.awaiting-acknowledgment/`. |
 | [0.10-alpha.2](https://github.com/crstdr/minibrain/compare/v0.10-alpha.1...v0.10-alpha.2) | nothing. |
 | [0.10-alpha.1](https://github.com/crstdr/minibrain/compare/v0.9.1...v0.10-alpha.1) | nothing. RepoPrompt CE block (`hosts/repoprompt.md`): new MAP line. |
@@ -33,6 +34,10 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.4.2](https://github.com/crstdr/minibrain/compare/v0.3.1...v0.4.2) | nothing |
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
+
+## 0.10-alpha.4
+
+- minibrain app: box labels keep their words ("2 tasks") at every zoom level, and status signs sit centred.
 
 ## 0.10-alpha.3
 
