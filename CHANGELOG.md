@@ -4,6 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
+| [0.10](https://github.com/crstdr/minibrain/compare/v0.9.1...v0.10) | `AGENTS.md`: Awaiting acknowledgment, Resume and Checkpoint step 2. `MEMORY.md`: [move pending acknowledgments](SETUP.md#migrating-acknowledgments) to `collection.awaiting-acknowledgment/`. |
 | [0.10-alpha.5](https://github.com/crstdr/minibrain/compare/v0.10-alpha.4...v0.10-alpha.5) | nothing. |
 | [0.10-alpha.4](https://github.com/crstdr/minibrain/compare/v0.10-alpha.3...v0.10-alpha.4) | nothing. |
 | [0.10-alpha.3](https://github.com/crstdr/minibrain/compare/v0.10-alpha.2...v0.10-alpha.3) | `AGENTS.md` Memory rules (Awaiting acknowledgment), Resume and Checkpoint step 2; `MEMORY.md` drops its Awaiting acknowledgment section. Move existing entries into `collection.awaiting-acknowledgment/`. |
@@ -35,6 +36,12 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.4.2](https://github.com/crstdr/minibrain/compare/v0.3.1...v0.4.2) | nothing |
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
+
+## 0.10
+
+- Each brain keeps notable outcomes in its own acknowledgment inbox, separate from tasks.
+- The optional minibrain app (alpha) shows RepoPrompt CE agents, their open tasks and acknowledgments. Roadmap shows dependencies across task collections.
+- Since alpha.5, `--check-collections` exits nonzero for an unreadable or invalid registry, or a missing registry named explicitly. An empty registry or a notice routed to top-bar Attention is not an error.
 
 ## 0.10-alpha.5
 
