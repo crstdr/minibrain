@@ -100,7 +100,6 @@ function buildChip(a) {
     ic.appendChild(svg('path', { d: 'M3.8 6 C6 6 6.5 3 8.2 3 M3.8 6 C6 6 6.5 9 8.2 9', stroke: 'currentColor', 'stroke-width': 1.3, fill: 'none' }));
     chip.appendChild(ic);
     if (activeAttCount > 0) {
-      chip.appendChild(attentionIcon());
       chip.appendChild(el('span', 'u-num', String(activeAttCount)));
       if (openCount > activeAttCount) {
         chip.appendChild(el('span', 'u-rest', ' · ' + openCount));
