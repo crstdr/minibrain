@@ -7,7 +7,7 @@ import { groupByPrefix, openMembers } from './layout.js';
 import { duration, groupName, layoutName, stateText, wakingLanes } from './model.js';
 import { addSave, deleteSave, listSaves } from './server.js';
 import { CRIT, WARN, centerOn, fit, fitGroup, fitWindow, frames, workspaceLink } from './render.js';
-import { attentionIcon, bellIcon, dismissAck, dismissAllAcks, itemMeta, markAckSeen, setSnooze } from './attention.js';
+import { attentionIcon, bellIcon, itemMeta, markAckSeen, setSnooze } from './attention.js';
 import { canEdit, changeLayout, changed, flash, rebuild, restoreNamedSave, retry, setBoxHidden, setHover, setPin } from './actions.js';
 import { openRoadmapDrawer } from './drawer.js';
 
@@ -34,16 +34,6 @@ function itemControls(it) {
       rebuild();
     });
     controls.appendChild(b);
-  }
-  if (it.role === 'acknowledgment') {
-    const dismissBtn = el('button', '', 'Dismiss');
-    dismissBtn.type = 'button';
-    dismissBtn.addEventListener('click', function () {
-      if (!canEdit()) return;
-      dismissAck(it);
-      rebuild();
-    });
-    controls.appendChild(dismissBtn);
   }
   if (it.attention && it.role !== 'acknowledgment') {
     if (it.snoozedUntil) {
@@ -72,20 +62,10 @@ function itemDotClass(it) {
   return 'st-dot st-neutral';
 }
 
-function renderAckSection(ackItems, agentObj) {
+function renderAckSection(ackItems) {
   if (!ackItems || !ackItems.length) return;
   const head = el('div', 't-sec-head');
   head.appendChild(el('span', '', 'Awaiting acknowledgment'));
-  if (ackItems.length > 1 && agentObj) {
-    const allBtn = el('button', '', 'Dismiss all');
-    allBtn.type = 'button';
-    allBtn.addEventListener('click', function () {
-      if (!canEdit()) return;
-      dismissAllAcks(agentObj);
-      rebuild();
-    });
-    head.appendChild(allBtn);
-  }
   tip.appendChild(head);
   const list = el('ul', 't-items');
   ackItems.forEach(function (it) {
@@ -96,16 +76,6 @@ function renderAckSection(ackItems, agentObj) {
     const body = el('span', 't-body'), meta = itemMeta(it);
     body.appendChild(el('span', 't-reason', it.title));
     if (meta) body.appendChild(el('span', 't-meta', meta));
-    const controls = el('span', 'item-controls');
-    const dismissBtn = el('button', '', 'Dismiss');
-    dismissBtn.type = 'button';
-    dismissBtn.addEventListener('click', function () {
-      if (!canEdit()) return;
-      dismissAck(it);
-      rebuild();
-    });
-    controls.appendChild(dismissBtn);
-    body.appendChild(controls);
     li.appendChild(body);
     list.appendChild(li);
   });

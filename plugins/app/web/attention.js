@@ -11,7 +11,6 @@ const KEY = 'agents-map.seen.v1';
 const ITEM = 'item:';
 const SNOOZE = 'agents-map.snooze.v1';
 const ACK_SEEN_KEY = 'agents-map.ack-seen.v1';
-const ACK_DISMISSED_KEY = 'agents-map.ack-dismissed.v1';
 const snoozeKeys = new WeakMap();
 const ackKeys = new WeakMap();
 export const GLOW_PERIOD = 600;    // ms, one dash-and-gap step of the outline (matches map.css)
@@ -79,7 +78,7 @@ function compareItems(a, b) {
 // and returns unattached attention items ({ general, activeGeneral }) for the top bar.
 export function applyCollections(collections, agents, allById, drawnById, obscure) {
   const s = load(), live = new Set(), snoozes = load(SNOOZE), activeSnoozes = new Set(), now = Date.now();
-  const ackSeenMap = load(ACK_SEEN_KEY), dismissedMap = load(ACK_DISMISSED_KEY), liveAck = new Set();
+  const ackSeenMap = load(ACK_SEEN_KEY), liveAck = new Set();
   const authoritative = new Set();
   const general = [], activeGeneral = [];
 
@@ -99,7 +98,6 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
       col.items.forEach(function (raw) {
         const ak = ackKey(col.id, raw.id, raw.title, raw.state_raw);
         liveAck.add(ak);
-        if (dismissedMap[ak] === true) return;
         const it = {
           ...raw,
           source: col.id,
@@ -209,20 +207,15 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
   });
   if (pruned) store('local', SNOOZE, Object.keys(snoozes).length ? snoozes : null);
 
-  [
-    [ACK_SEEN_KEY, ackSeenMap],
-    [ACK_DISMISSED_KEY, dismissedMap],
-  ].forEach(function ([storageKey, map]) {
-    let changed = false;
-    Object.keys(map).forEach(function (k) {
-      if (liveAck.has(k)) return;
-      const src = keySource(k);
-      if (src !== null && !authoritative.has(src)) return;
-      delete map[k];
-      changed = true;
-    });
-    if (changed) store('local', storageKey, Object.keys(map).length ? map : null);
+  let ackPruned = false;
+  Object.keys(ackSeenMap).forEach(function (k) {
+    if (liveAck.has(k)) return;
+    const src = keySource(k);
+    if (src !== null && !authoritative.has(src)) return;
+    delete ackSeenMap[k];
+    ackPruned = true;
   });
+  if (ackPruned) store('local', ACK_SEEN_KEY, Object.keys(ackSeenMap).length ? ackSeenMap : null);
 
   return { general, activeGeneral };
 }
@@ -244,24 +237,6 @@ export function markAckSeen(a) {
   });
   store('local', ACK_SEEN_KEY, saved);
   a.unseenAcks = false;
-}
-
-export function dismissAck(it) {
-  const ak = ackKeys.get(it);
-  if (!ak) return;
-  const saved = load(ACK_DISMISSED_KEY);
-  saved[ak] = true;
-  store('local', ACK_DISMISSED_KEY, saved);
-}
-
-export function dismissAllAcks(a) {
-  if (!a || !a.ackItems || !a.ackItems.length) return;
-  const saved = load(ACK_DISMISSED_KEY);
-  a.ackItems.forEach(function (it) {
-    const ak = ackKeys.get(it);
-    if (ak) saved[ak] = true;
-  });
-  store('local', ACK_DISMISSED_KEY, saved);
 }
 
 // Crisp diamond mark for Attention badges and items.
