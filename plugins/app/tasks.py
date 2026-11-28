@@ -860,17 +860,23 @@ def read_registry(path):
        ]}
     Also accepts a bare JSON array of entry objects.
     """
+    entries, warnings = read_registry_result(path)
+    return entries or [], warnings
+
+
+def read_registry_result(path, *, missing_ok=True):
+    """Return (entries, warnings); None entries means the registry itself is unusable."""
     if not path:
         return [], []
     reg_path = Path(os.path.expanduser(path))
     try:
         if reg_path.stat().st_size > MAX_REGISTRY_BYTES:
-            return [], ["Collections registry is too large."]
+            return None, ["Collections registry is too large."]
         raw = json.loads(reg_path.read_bytes()[:MAX_REGISTRY_BYTES + 1].decode("utf-8"))
     except FileNotFoundError:
-        return [], []
+        return ([], []) if missing_ok else (None, ["Collections registry not found."])
     except (OSError, ValueError, RecursionError):
-        return [], ["Collections registry is unreadable."]
+        return None, ["Collections registry is unreadable."]
 
     if isinstance(raw, list):
         raw_list = raw
@@ -879,7 +885,7 @@ def read_registry(path):
           and isinstance(raw.get("collections"), list)):
         raw_list = raw["collections"]
     else:
-        return [], ["Collections registry ignored: bad header."]
+        return None, ["Collections registry ignored: bad header."]
 
     base = reg_path.parent
     entries, seen_ids, seen_paths, dropped = [], set(), set(), []

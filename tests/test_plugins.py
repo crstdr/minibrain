@@ -72,6 +72,49 @@ class PluginTests(unittest.TestCase):
         return subprocess.run([sys.executable, "-B", str(APP / "tasks.py"), "--collection", str(collection), *args],
                               text=True, capture_output=True, timeout=30)
 
+    def test_check_collections_exit_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / "registry.json"
+
+            def check(*args):
+                return subprocess.run(
+                    [sys.executable, "-B", str(APP / "agents_map.py"), "--check-collections", *args],
+                    text=True, capture_output=True, timeout=30, env={**os.environ, "HOME": tmp})
+
+            def with_registry():
+                return check("--demo", "--collections", str(registry))
+
+            # Explicit missing path is a setup error; the not-yet-configured default is not.
+            self.assertNotEqual(with_registry().returncode, 0)
+            (root / "windowSessions.json").write_text('{"windows":[]}')
+            empty = check("--app-support", tmp, "--state-dir", tmp)
+            self.assertEqual(empty.returncode, 0, empty.stderr)
+            self.assertIn("No collections registered", empty.stdout)
+
+            # A directory simulates a read error even when the suite runs as root.
+            registry.mkdir()
+            self.assertNotEqual(with_registry().returncode, 0)
+            registry.rmdir()
+            for invalid in ("{", "null", '{"version":1,"collections":{}}'):
+                with self.subTest(registry=invalid):
+                    registry.write_text(invalid)
+                    result = with_registry()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertTrue(result.stderr.strip())
+            registry.write_text('{"version":1,"collections":[]}')
+            self.assertEqual(with_registry().returncode, 0)
+
+            # A recoverable skipped entry and an unassigned notice both keep the check usable.
+            inbox = root / "collection.awaiting-acknowledgment"
+            inbox.mkdir()
+            (inbox / "notice.md").write_text("# Notice\n- state: awaiting-user\n")
+            registry.write_text(json.dumps([{}, {"id": "notices", "collection": str(inbox)}]))
+            routed = with_registry()
+            self.assertEqual(routed.returncode, 0, routed.stderr)
+            self.assertIn("1 -> top-bar Attention", routed.stdout)
+            self.assertIn("warning:", routed.stdout)
+
     def test_sample_roadmap_passes_both_checks(self):
         result = self.roadmap("check")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

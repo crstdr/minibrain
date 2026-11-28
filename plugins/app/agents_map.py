@@ -897,13 +897,13 @@ def roadmap_document(collections_file, collection_id, collect, known=()):
     return doc
 
 
-def graph_document(collect, recent, known=(), collections_file=None):
+def graph_document(collect, recent, known=(), collections_file=None, *, registry=None):
     """The source's graph document plus registered collections and warnings."""
     data = collect(recent=recent, known=known)
     col_notes = []
-    if collections_file:
+    if registry is not None or collections_file:
         try:
-            entries, reg_notes = tasks.read_registry(collections_file)
+            entries, reg_notes = registry if registry is not None else tasks.read_registry(collections_file)
         except Exception as error:
             print("collections registry failed: %r" % error, file=sys.stderr)
             entries, reg_notes = [], ["Collections registry is unreadable."]
@@ -1458,6 +1458,7 @@ def main(argv=None):
     parser.add_argument("--check-collections", action="store_true", help="print where each registered collection routes and exit")
     parser.add_argument("--login-item", choices=("on", "off"), help="start at login (on) or stop and remove that (off)")
     args = parser.parse_args(argv)
+    explicit_registry = args.collections is not None
     args.collections = os.path.expanduser(args.collections) if args.collections else None
 
     if args.login_item:
@@ -1509,8 +1510,11 @@ def main(argv=None):
             return
         if args.check_collections:
             active_recent, from_state = (SWITCH_DEFAULTS["recent"], False) if args.demo else _saved_recent_setting(args.state_dir)
-            cur_data = graph_document(collect, active_recent, collections_file=args.collections)
-            alt_data = graph_document(collect, not active_recent, collections_file=args.collections)
+            registry = tasks.read_registry_result(args.collections, missing_ok=not explicit_registry)
+            if registry[0] is None:
+                raise SystemExit("\n".join(registry[1]))
+            cur_data = graph_document(collect, active_recent, registry=registry)
+            alt_data = graph_document(collect, not active_recent, registry=registry)
             print(format_collection_routes(cur_data, alt_data=alt_data, active_recent=active_recent, from_state=from_state))
             return
         if args.demo:
