@@ -36,6 +36,7 @@ Only with the user's approval, add it to `collections.json` (path in `INSTALL.md
 ```
 
 `id` is a unique slug, not `default`; `title`, `lane` and `lane-link` are optional.
+After editing, run `python3 -B "<app folder>/agents_map.py" --check-collections` (passing any `--state-dir`, `--collections` or `--app-support` from `INSTALL.md`) and report each collection's assigned target (card/session or top-bar Attention).
 
 ## Check
 

@@ -612,9 +612,13 @@ def resolve_lane_link(raw_link, agents, allowed_schemes=ALLOWED_LINK_SCHEMES):
         return None
     if scheme != "repoprompt-ce":
         return None
-    if parsed.netloc.lower() != "workspace" or parsed.path.rstrip("/") != "/open":
+    route = (parsed.netloc.lower(), parsed.path.rstrip("/"))
+    if route not in (("workspace", "/open"), ("agent", "/session")):
         return None
     qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+    for key in ("session_id", "workspace_id", "tab_id"):
+        if len(qs.get(key) or ()) > 1:
+            return None
     sid_q = (qs.get("session_id") or [""])[0].strip().lower()
     ws_q = (qs.get("workspace_id") or [""])[0].strip().lower()
     tab_q = (qs.get("tab_id") or [""])[0].strip().lower()
@@ -632,7 +636,7 @@ def resolve_lane_link(raw_link, agents, allowed_schemes=ALLOWED_LINK_SCHEMES):
             and (a.get("tab") or "").strip().lower() == tab_q
         ]
         return matches[0] if len(matches) == 1 else None
-    if ws_q:
+    if route == ("workspace", "/open") and ws_q:
         matches = [a["id"] for a in agents if (a.get("ws") or "").strip().lower() == ws_q]
         return matches[0] if len(matches) == 1 else None
     return None

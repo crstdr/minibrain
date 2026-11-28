@@ -917,30 +917,54 @@ def graph_document(collect, recent, known=(), collections_file=None):
     return data
 
 
-def format_collection_routes(data):
+def _saved_recent_setting(state_dir):
+    """Read-only lookup of the current layout's recent switch; returns (bool, from_state)."""
+    if not state_dir:
+        return SWITCH_DEFAULTS["recent"], False
+    v2 = os.path.join(state_dir, "state.v2.json")
+    if os.path.isfile(v2):
+        try:
+            doc = _load_v2(load_json(v2))
+            cur = doc["settings"].get("current", "main")
+            lay = next((x for x in doc["layouts"] if x["id"] == cur), doc["layouts"][0])
+            return bool(lay["switches"].get("recent", SWITCH_DEFAULTS["recent"])), True
+        except Exception:
+            return SWITCH_DEFAULTS["recent"], False
+    legacy = os.path.join(state_dir, "history.json")
+    if os.path.isfile(legacy):
+        try:
+            doc = _migrate(load_json(legacy))
+            return bool(doc["layouts"][0]["switches"].get("recent", SWITCH_DEFAULTS["recent"])), True
+        except Exception:
+            return SWITCH_DEFAULTS["recent"], False
+    return SWITCH_DEFAULTS["recent"], False
+
+
+def format_collection_routes(data, alt_data=None, active_recent=True, from_state=False):
     """Plain-text routing summary per registered collection (no paths or transcripts)."""
     cols = data.get("collections") or []
+    warnings = list(data.get("warnings") or [])
+    if alt_data:
+        for w in alt_data.get("warnings") or []:
+            if w not in warnings:
+                warnings.append(w)
     by_id = {a["id"]: (a.get("name") or a["id"]) for a in data.get("agents", []) if a.get("id")}
+    alt_by_id = {a["id"]: (a.get("name") or a["id"]) for a in (alt_data or {}).get("agents", []) if a.get("id")}
+    alt_cols = {c["id"]: c for c in ((alt_data or {}).get("collections") or []) if c.get("id")}
 
-    def dest_label(key):
+    def dest_label(key, names):
         if key == "__top__":
             return "top-bar Attention"
         if key == "__unattached__":
             return "unattached"
-        return "%s (%s)" % (by_id.get(key, key), key)
+        return "%s (%s)" % (names.get(key, key), key)
 
-    lines = []
-    if not cols:
-        lines.append("No collections registered.")
-    for col in cols:
+    def summarize(col, names):
         is_ack = col.get("role") == "acknowledgment"
-        kind = "acknowledgment" if is_ack else ("roadmap" if col.get("has_graph") else "tasks")
-        unit = "pending" if is_ack else "open"
         items = col.get("items") or []
         if not items:
             default_key = col.get("owner_id") or ("__top__" if is_ack else "__unattached__")
-            lines.append("%s (%s, 0 %s): default -> %s" % (col["id"], kind, unit, dest_label(default_key)))
-            continue
+            return ("empty", default_key), "empty; default target -> %s" % dest_label(default_key, names)
         counts = {}
         for it in items:
             sid = it.get("agent")
@@ -948,11 +972,37 @@ def format_collection_routes(data):
             counts[key] = counts.get(key, 0) + 1
         ordered = sorted(
             counts.items(),
-            key=lambda kv: (-kv[1], kv[0] in ("__top__", "__unattached__"), dest_label(kv[0]).lower()),
+            key=lambda kv: (-kv[1], kv[0] in ("__top__", "__unattached__"), dest_label(kv[0], names).lower()),
         )
-        parts = ["%d -> %s" % (n, dest_label(k)) for k, n in ordered]
-        lines.append("%s (%s, %d %s): %s" % (col["id"], kind, len(items), unit, ", ".join(parts)))
-    for w in data.get("warnings") or []:
+        sig = tuple((k, n) for k, n in ordered)
+        text = ", ".join("%d -> %s" % (n, dest_label(k, names)) for k, n in ordered)
+        return sig, text
+
+    cur_tag = ("recent shown" if active_recent else "recent hidden") + (", current" if from_state else ", default")
+    alt_tag = "recent hidden" if active_recent else "recent shown"
+
+    lines = []
+    if not cols and not warnings:
+        lines.append("No collections registered.")
+    for col in cols:
+        is_ack = col.get("role") == "acknowledgment"
+        kind = "acknowledgment" if is_ack else ("roadmap" if col.get("has_graph") else "tasks")
+        unit = "pending" if is_ack else "open"
+        items = col.get("items") or []
+        cur_sig, cur_text = summarize(col, by_id)
+        alt_col = alt_cols.get(col.get("id")) if alt_data is not None else None
+        if alt_col is not None:
+            alt_sig, alt_text = summarize(alt_col, alt_by_id)
+            if cur_sig != alt_sig:
+                lines.append(
+                    "%s (%s, %d %s): [%s] %s | [%s] %s"
+                    % (col["id"], kind, len(items), unit, cur_tag, cur_text, alt_tag, alt_text)
+                )
+                continue
+        lines.append("%s (%s, %d %s): %s" % (col["id"], kind, len(items), unit, cur_text))
+    if cols:
+        lines.append("Note: routes show target assignment (cards can still be hidden by a layout or filter).")
+    for w in warnings:
         lines.append("warning: %s" % w)
     return "\n".join(lines)
 
@@ -1458,7 +1508,10 @@ def main(argv=None):
             print()
             return
         if args.check_collections:
-            print(format_collection_routes(graph_document(collect, False, collections_file=args.collections)))
+            active_recent, from_state = (SWITCH_DEFAULTS["recent"], False) if args.demo else _saved_recent_setting(args.state_dir)
+            cur_data = graph_document(collect, active_recent, collections_file=args.collections)
+            alt_data = graph_document(collect, not active_recent, collections_file=args.collections)
+            print(format_collection_routes(cur_data, alt_data=alt_data, active_recent=active_recent, from_state=from_state))
             return
         if args.demo:
             previous = signal.signal(signal.SIGTERM, stop_demo)
