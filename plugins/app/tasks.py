@@ -576,11 +576,11 @@ def graph(items, archived=None):
 
 # ---------------------------------------------------------------- lane resolution
 
-def resolve_lanes(lanes, agents):
+def resolve_lanes(lanes, agents, exact_only=False):
     """lane name -> session id from Agents Map agents ([{id, name}, ...]).
 
-    An exact case-insensitive match wins; otherwise a unique name beginning with the lane
-    followed by a separator ('-', ':', '(' or unicode dash).
+    An exact case-insensitive match wins; unless exact_only is True, otherwise a unique
+    name beginning with the lane followed by a separator ('-', ':', '(' or unicode dash).
     """
     found = {}
     for lane in lanes:
@@ -588,7 +588,7 @@ def resolve_lanes(lanes, agents):
             continue
         want = lane.strip().lower()
         exact = [a["id"] for a in agents if (a.get("name") or "").strip().lower() == want]
-        if len(exact) != 1:
+        if len(exact) != 1 and not exact_only:
             exact = exact or [
                 a["id"] for a in agents
                 if re.match(re.escape(want) + r"(?=\s*[\u2014\u2013\-:(])", (a.get("name") or "").strip().lower())
@@ -664,19 +664,35 @@ def _summarize_loaded(entry, items, archived, incomplete, agents, now=None, allo
     lanes_needed = {it["lane"] for it in items.values() if it["open"] and it["lane"]}
     if entry["lane"]:
         lanes_needed.add(entry["lane"])
-    resolved = resolve_lanes(lanes_needed, agents)
-    owner_id = (
-        resolve_lane_link(entry["lane_link"], agents, allowed_schemes=allowed_schemes)
-        or (resolved.get(entry["lane"]) if entry["lane"] else None)
-    )
+    resolved = resolve_lanes(lanes_needed, agents, exact_only=is_ack)
+    if is_ack:
+        if entry["lane_link"]:
+            owner_id = resolve_lane_link(entry["lane_link"], agents, allowed_schemes=allowed_schemes)
+        elif entry["lane"]:
+            owner_id = resolved.get(entry["lane"])
+        else:
+            owner_id = None
+    else:
+        owner_id = (
+            resolve_lane_link(entry["lane_link"], agents, allowed_schemes=allowed_schemes)
+            or (resolved.get(entry["lane"]) if entry["lane"] else None)
+        )
     open_items = sorted((it for it in items.values() if it["open"]), key=_item_sort_key)
     out, lane_counts = [], {}
     for it in open_items:
-        agent_id = (
-            resolve_lane_link(it["lane_link"], agents, allowed_schemes=allowed_schemes)
-            or (resolved.get(it["lane"]) if it["lane"] else None)
-            or owner_id
-        )
+        if is_ack:
+            if it["lane_link"]:
+                agent_id = resolve_lane_link(it["lane_link"], agents, allowed_schemes=allowed_schemes)
+            elif it["lane"]:
+                agent_id = resolved.get(it["lane"])
+            else:
+                agent_id = owner_id
+        else:
+            agent_id = (
+                resolve_lane_link(it["lane_link"], agents, allowed_schemes=allowed_schemes)
+                or (resolved.get(it["lane"]) if it["lane"] else None)
+                or owner_id
+            )
         eff_lane = it["lane"] or entry["lane"]
         if agent_id:
             slot = lane_counts.setdefault(agent_id, {"lane": eff_lane, "open": 0, "attention": 0})

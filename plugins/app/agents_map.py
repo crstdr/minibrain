@@ -917,6 +917,46 @@ def graph_document(collect, recent, known=(), collections_file=None):
     return data
 
 
+def format_collection_routes(data):
+    """Plain-text routing summary per registered collection (no paths or transcripts)."""
+    cols = data.get("collections") or []
+    by_id = {a["id"]: (a.get("name") or a["id"]) for a in data.get("agents", []) if a.get("id")}
+
+    def dest_label(key):
+        if key == "__top__":
+            return "top-bar Attention"
+        if key == "__unattached__":
+            return "unattached"
+        return "%s (%s)" % (by_id.get(key, key), key)
+
+    lines = []
+    if not cols:
+        lines.append("No collections registered.")
+    for col in cols:
+        is_ack = col.get("role") == "acknowledgment"
+        kind = "acknowledgment" if is_ack else ("roadmap" if col.get("has_graph") else "tasks")
+        unit = "pending" if is_ack else "open"
+        items = col.get("items") or []
+        if not items:
+            default_key = col.get("owner_id") or ("__top__" if is_ack else "__unattached__")
+            lines.append("%s (%s, 0 %s): default -> %s" % (col["id"], kind, unit, dest_label(default_key)))
+            continue
+        counts = {}
+        for it in items:
+            sid = it.get("agent")
+            key = sid if sid else ("__top__" if (is_ack or it.get("attention")) else "__unattached__")
+            counts[key] = counts.get(key, 0) + 1
+        ordered = sorted(
+            counts.items(),
+            key=lambda kv: (-kv[1], kv[0] in ("__top__", "__unattached__"), dest_label(kv[0]).lower()),
+        )
+        parts = ["%d -> %s" % (n, dest_label(k)) for k, n in ordered]
+        lines.append("%s (%s, %d %s): %s" % (col["id"], kind, len(items), unit, ", ".join(parts)))
+    for w in data.get("warnings") or []:
+        lines.append("warning: %s" % w)
+    return "\n".join(lines)
+
+
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                  ".js": "text/javascript; charset=utf-8", ".webmanifest": "application/manifest+json",
                  ".png": "image/png", ".svg": "image/svg+xml"}
@@ -1365,13 +1405,14 @@ def main(argv=None):
     parser.add_argument("--state-dir", help="where layouts and collections.json live (temporary in demo mode)")
     parser.add_argument("--collections", metavar="FILE", help="JSON registry of collections (default: <state-dir>/collections.json)")
     parser.add_argument("--json", action="store_true", help="print one snapshot and exit")
+    parser.add_argument("--check-collections", action="store_true", help="print where each registered collection routes and exit")
     parser.add_argument("--login-item", choices=("on", "off"), help="start at login (on) or stop and remove that (off)")
     args = parser.parse_args(argv)
     args.collections = os.path.expanduser(args.collections) if args.collections else None
 
     if args.login_item:
-        if args.demo or args.json:
-            raise SystemExit("--login-item cannot be used with --demo or --json")
+        if args.demo or args.json or args.check_collections:
+            raise SystemExit("--login-item cannot be used with --demo, --json, or --check-collections")
         if args.login_item == "off":
             login_item_off()
             return
@@ -1415,6 +1456,9 @@ def main(argv=None):
             json.dump(graph_document(collect, False, collections_file=args.collections),
                       sys.stdout, ensure_ascii=False, indent=1)
             print()
+            return
+        if args.check_collections:
+            print(format_collection_routes(graph_document(collect, False, collections_file=args.collections)))
             return
         if args.demo:
             previous = signal.signal(signal.SIGTERM, stop_demo)
