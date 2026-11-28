@@ -362,8 +362,6 @@ export function applyView(animate) {
   world.style.setProperty('--name-fs', nameSize.toFixed(2) + 'px');
   world.style.setProperty('--inv-k', (1 / view.k).toFixed(4));   // world px per screen px, so marching dashes keep their size on screen
   world.style.setProperty('--att-scale', Math.max(1, 1 / view.k).toFixed(3));   // badges never read smaller than at zoom 1
-  // Compact pills to mark and count only at overview zoom, keeping full text visible at normal working zoom.
-  world.classList.toggle('tight', view.k < 0.68);
   world.classList.toggle('far', nameSize > 16.5);          // no room left for the model line
   let gw = (CW / 2) * view.k, gh = CH * view.k;
   if (gw < 14) { gw = CW * view.k; gh = 2 * CH * view.k; }

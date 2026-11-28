@@ -266,7 +266,7 @@ a.win-title:hover { color: var(--ink); text-decoration: underline; max-width: no
   border: 1px solid var(--ack-soft-border); background: var(--ack-soft-bg); color: var(--ack-soft-fg);
   font-size: 10px; font-weight: 650; letter-spacing: 0.01em; line-height: 1; white-space: nowrap;
   cursor: pointer;
-  transform: scale(min(var(--att-scale, 1), 1.85)); transform-origin: 0% 100%;
+  transform: scale(min(var(--att-scale, 1), 1.15)); transform-origin: 0% 100%;
 }
 .ack-pill:hover { border-color: var(--critical); }
 @media (prefers-reduced-motion: no-preference) {
@@ -277,11 +277,11 @@ a.win-title:hover { color: var(--ink); text-decoration: underline; max-width: no
   }
 }
 .host-pill {
-  position: absolute; top: -10px; left: 48%; z-index: 5;
+  position: absolute; top: -10px; left: 41%; z-index: 5;
   width: 18px; height: 18px; border-radius: 9px; box-sizing: border-box;
   display: inline-flex; align-items: center; justify-content: center;
   pointer-events: none;
-  transform: translateX(-50%) scale(min(var(--att-scale, 1), 1.75)); transform-origin: 50% 100%;
+  transform: translateX(-50%) scale(min(var(--att-scale, 1), 1.2)); transform-origin: 50% 100%;
 }
 .host-pill svg { width: 10px; height: 10px; display: block; fill: currentColor; }
 .host-pill.play { background: var(--play-bg); color: var(--play-fg); border: 1px solid var(--play-border); }
@@ -552,10 +552,10 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
 /* Top-right open count pill and Roadmap graph chip on agent boxes. */
 .rm-chip, .open-chip {
   position: absolute; top: -9px; right: 5px; z-index: 4;
-  height: 17px; padding: 0 7px; border-radius: 9px; box-sizing: border-box;
-  display: inline-flex; align-items: center; gap: 4px;
+  height: 17px; padding: 0 6px; border-radius: 9px; box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 3px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.01em; line-height: 1; white-space: nowrap;
-  transform: scale(min(var(--att-scale, 1), 1.45)); transform-origin: 100% 100%;
+  transform: scale(min(var(--att-scale, 1), 1.15)); transform-origin: 100% 100%;
 }
 .open-chip {
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2);
@@ -577,21 +577,12 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
 }
 .open-chip.alert, .rm-chip.alert {
   border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
-  transform: scale(min(var(--att-scale, 1), 1.35));
 }
 .open-chip.alert:hover, .rm-chip.alert:hover {
   border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
   filter: brightness(0.96);
 }
 .rm-chip svg { width: 10px; height: 10px; flex: none; }
-/* Overview zoom: compact all 3 top-edge slots so they never overlap. */
-#world.tight .ack-pill .ack-word,
-#world.tight .open-chip .u-word, #world.tight .open-chip .u-rest,
-#world.tight .rm-chip .u-word, #world.tight .rm-chip .u-rest { display: none; }
-#world.tight .ack-pill,
-#world.tight .open-chip,
-#world.tight .rm-chip { padding: 0 4px; gap: 2px; }
-#world.tight .open-chip.alert, #world.tight .rm-chip.alert { transform: scale(min(var(--att-scale, 1), 1.85)); }
 #tip .t-roadmaps { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 #tip .t-rm-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
