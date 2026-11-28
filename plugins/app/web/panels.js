@@ -7,7 +7,7 @@ import { groupByPrefix, openMembers } from './layout.js';
 import { duration, groupName, layoutName, stateText, wakingLanes } from './model.js';
 import { addSave, deleteSave, listSaves } from './server.js';
 import { CRIT, WARN, centerOn, fit, fitGroup, fitWindow, frames, workspaceLink } from './render.js';
-import { attentionIcon, itemMeta, setSnooze } from './attention.js';
+import { attentionIcon, bellIcon, dismissAck, dismissAllAcks, itemMeta, markAckSeen, setSnooze } from './attention.js';
 import { canEdit, changeLayout, changed, flash, rebuild, restoreNamedSave, retry, setBoxHidden, setHover, setPin } from './actions.js';
 import { openRoadmapDrawer } from './drawer.js';
 
@@ -35,7 +35,17 @@ function itemControls(it) {
     });
     controls.appendChild(b);
   }
-  if (it.attention) {
+  if (it.role === 'acknowledgment') {
+    const dismissBtn = el('button', '', 'Dismiss');
+    dismissBtn.type = 'button';
+    dismissBtn.addEventListener('click', function () {
+      if (!canEdit()) return;
+      dismissAck(it);
+      rebuild();
+    });
+    controls.appendChild(dismissBtn);
+  }
+  if (it.attention && it.role !== 'acknowledgment') {
     if (it.snoozedUntil) {
       const until = new Date(it.snoozedUntil);
       const hhmm = [until.getHours(), until.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
@@ -62,6 +72,46 @@ function itemDotClass(it) {
   return 'st-dot st-neutral';
 }
 
+function renderAckSection(ackItems, agentObj) {
+  if (!ackItems || !ackItems.length) return;
+  const head = el('div', 't-sec-head');
+  head.appendChild(el('span', '', 'Awaiting acknowledgment'));
+  if (ackItems.length > 1 && agentObj) {
+    const allBtn = el('button', '', 'Dismiss all');
+    allBtn.type = 'button';
+    allBtn.addEventListener('click', function () {
+      if (!canEdit()) return;
+      dismissAllAcks(agentObj);
+      rebuild();
+    });
+    head.appendChild(allBtn);
+  }
+  tip.appendChild(head);
+  const list = el('ul', 't-items');
+  ackItems.forEach(function (it) {
+    const li = el('li', 't-item ack');
+    const mark = el('span', 't-kind');
+    mark.appendChild(bellIcon());
+    li.appendChild(mark);
+    const body = el('span', 't-body'), meta = itemMeta(it);
+    body.appendChild(el('span', 't-reason', it.title));
+    if (meta) body.appendChild(el('span', 't-meta', meta));
+    const controls = el('span', 'item-controls');
+    const dismissBtn = el('button', '', 'Dismiss');
+    dismissBtn.type = 'button';
+    dismissBtn.addEventListener('click', function () {
+      if (!canEdit()) return;
+      dismissAck(it);
+      rebuild();
+    });
+    controls.appendChild(dismissBtn);
+    body.appendChild(controls);
+    li.appendChild(body);
+    list.appendChild(li);
+  });
+  tip.appendChild(list);
+}
+
 function renderItemSection(headingText, items, isAttention) {
   if (!items || !items.length) return;
   tip.appendChild(el('div', 't-sec-head', headingText));
@@ -84,7 +134,7 @@ function renderItemSection(headingText, items, isAttention) {
   tip.appendChild(list);
 }
 
-function tipRows(title, sub, rows, cls, attItems, otherItems, roadmaps = null, laneHref = null) {
+function tipRows(title, sub, rows, cls, attItems, otherItems, roadmaps = null, laneHref = null, ackItems = null, agentObj = null) {
   tip.textContent = '';
   const head = el('div', 't-head');
   const heading = el('div', 't-name', title);
@@ -115,7 +165,8 @@ function tipRows(title, sub, rows, cls, attItems, otherItems, roadmaps = null, l
     });
     tip.appendChild(box);
   }
-  // Attention items first, then other open items.
+  // Acknowledgments first, then Attention items, then other open items.
+  renderAckSection(ackItems, agentObj);
   renderItemSection('Attention', attItems, true);
   renderItemSection('Open', otherItems, false);
   const dl = el('dl', cls || '');
@@ -148,7 +199,7 @@ export function fillTip(target) {
       rows.push(['Idle wake', w.idle ? 'after ' + duration(w.idle) + ' idle' : 'off']);
     }
     const href = workspaceLink(a.ws, a.tab, a.id);
-    tipRows(a.name, a.cliName + ' · ' + a.model + (a.effort ? ' · ' + a.effort : ''), rows, 't-stats', a.attItems, a.otherItems, a.roadmaps, href);
+    tipRows(a.name, a.cliName + ' · ' + a.model + (a.effort ? ' · ' + a.effort : ''), rows, 't-stats', a.attItems, a.otherItems, a.roadmaps, href, a.ackItems, a);
     return;
   }
   const g = app.arr.groups.filter(function (x) { return x.id === target.id; })[0];
@@ -276,6 +327,13 @@ let tipTarget = null, keptId = null;
 
 export function showTip(target) {
   tipTarget = target;
+  if (target.kind === 'agent') {
+    const a = app.model?.byId.get(target.id);
+    if (a && a.unseenAcks) {
+      markAckSeen(a);
+      a.el?.querySelector('.ack-pill')?.classList.remove('unseen');
+    }
+  }
   fillTip(target); tip.hidden = false; placeTip(target);
 }
 

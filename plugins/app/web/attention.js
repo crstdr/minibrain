@@ -10,7 +10,10 @@ import { svg, store } from './util.js';
 const KEY = 'agents-map.seen.v1';
 const ITEM = 'item:';
 const SNOOZE = 'agents-map.snooze.v1';
+const ACK_SEEN_KEY = 'agents-map.ack-seen.v1';
+const ACK_DISMISSED_KEY = 'agents-map.ack-dismissed.v1';
 const snoozeKeys = new WeakMap();
+const ackKeys = new WeakMap();
 export const GLOW_PERIOD = 600;    // ms, one dash-and-gap step of the outline (matches map.css)
 
 function load(key = KEY) {
@@ -44,6 +47,10 @@ function itemSeenKey(source, id, due, title, stateRaw) {
   return ITEM + JSON.stringify([source, id, due || '', title || '', stateRaw || '']);
 }
 
+function ackKey(source, id, title, stateRaw) {
+  return ITEM + JSON.stringify([source, id, title || '', stateRaw || '']);
+}
+
 function keySource(k) {
   if (k.indexOf(ITEM) !== 0) return null;
   try {
@@ -72,6 +79,7 @@ function compareItems(a, b) {
 // and returns unattached attention items ({ general, activeGeneral }) for the top bar.
 export function applyCollections(collections, agents, allById, drawnById, obscure) {
   const s = load(), live = new Set(), snoozes = load(SNOOZE), activeSnoozes = new Set(), now = Date.now();
+  const ackSeenMap = load(ACK_SEEN_KEY), dismissedMap = load(ACK_DISMISSED_KEY), liveAck = new Set();
   const authoritative = new Set();
   const general = [], activeGeneral = [];
 
@@ -79,12 +87,42 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
     a.attItems = [];
     a.otherItems = [];
     a.items = [];
-    a.needMarks = a.run === 'waiting' ? [[a.id, a.state_at == null ? null : a.state_at]] : [];
+    a.ackItems = [];
+    a.unseenAcks = false;
+    a.needMarks = (a.run === 'waiting' || a.run === 'failed') ? [[a.id, a.state_at == null ? null : a.state_at]] : [];
   });
 
   (Array.isArray(collections) ? collections : []).forEach(function (col) {
     if (!col || !Array.isArray(col.items) || !col.id) return;
     if (!col.incomplete) authoritative.add(col.id);
+    if (col.role === 'acknowledgment') {
+      col.items.forEach(function (raw) {
+        const ak = ackKey(col.id, raw.id, raw.title, raw.state_raw);
+        liveAck.add(ak);
+        if (dismissedMap[ak] === true) return;
+        const it = {
+          ...raw,
+          source: col.id,
+          sourceTitle: obscure ? 'Collection' : (raw.source_title || col.title || col.id),
+          title: obscure ? '•••' : raw.title,
+          stateDetail: obscure && raw.state_detail ? '•••' : (raw.state_detail || ''),
+          lane: obscure && raw.lane ? 'Agent' : (raw.lane || ''),
+          kind: obscure && raw.kind ? '•••' : (raw.kind || ''),
+          role: 'acknowledgment',
+          ackSeen: ackSeenMap[ak] === true,
+        };
+        ackKeys.set(it, ak);
+        const target = raw.agent ? allById.get(raw.agent) : null;
+        if (target) {
+          target.ackItems.push(it);
+          if (!it.ackSeen) target.needMarks.push([ak, true]);
+        } else {
+          general.push(it);
+          activeGeneral.push(it);
+        }
+      });
+      return;
+    }
     col.items.forEach(function (raw) {
       const snKey = ITEM + JSON.stringify([col.id, raw.id]);
       const sig = itemSig(raw.due, raw.title, raw.state_raw);
@@ -134,11 +172,13 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
     if (a.attItems.length > 1) a.attItems.sort(compareItems);
     if (a.otherItems.length > 1) a.otherItems.sort(compareItems);
     a.items = a.attItems.concat(a.otherItems);
+    a.unseenAcks = a.ackItems.some(function (it) { return !it.ackSeen; });
     a.needs = a.needMarks.length > 0;
     a.seen = a.needs && a.needMarks.every(function (m) { return marked(s, m); });
     a.needMarks.forEach(function (m) { live.add(m[0]); });
-    if (a.items.length) {
-      a.hay += ' ' + a.items.map(function (it) {
+    const searchable = a.items.concat(a.ackItems);
+    if (searchable.length) {
+      a.hay += ' ' + searchable.map(function (it) {
         return [it.title, it.state, it.stateDetail, it.blocked ? 'blocked' : '', it.overdue ? 'overdue' : '', it.kind].filter(Boolean).join(' ');
       }).join(' ').toLowerCase();
     }
@@ -169,6 +209,21 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
   });
   if (pruned) store('local', SNOOZE, Object.keys(snoozes).length ? snoozes : null);
 
+  [
+    [ACK_SEEN_KEY, ackSeenMap],
+    [ACK_DISMISSED_KEY, dismissedMap],
+  ].forEach(function ([storageKey, map]) {
+    let changed = false;
+    Object.keys(map).forEach(function (k) {
+      if (liveAck.has(k)) return;
+      const src = keySource(k);
+      if (src !== null && !authoritative.has(src)) return;
+      delete map[k];
+      changed = true;
+    });
+    if (changed) store('local', storageKey, Object.keys(map).length ? map : null);
+  });
+
   return { general, activeGeneral };
 }
 
@@ -179,10 +234,47 @@ export function markSeen(a) {
   a.seen = true;
 }
 
+export function markAckSeen(a) {
+  if (!a || !a.ackItems || !a.ackItems.length) return;
+  const saved = load(ACK_SEEN_KEY);
+  a.ackItems.forEach(function (it) {
+    const ak = ackKeys.get(it);
+    if (ak) saved[ak] = true;
+    it.ackSeen = true;
+  });
+  store('local', ACK_SEEN_KEY, saved);
+  a.unseenAcks = false;
+}
+
+export function dismissAck(it) {
+  const ak = ackKeys.get(it);
+  if (!ak) return;
+  const saved = load(ACK_DISMISSED_KEY);
+  saved[ak] = true;
+  store('local', ACK_DISMISSED_KEY, saved);
+}
+
+export function dismissAllAcks(a) {
+  if (!a || !a.ackItems || !a.ackItems.length) return;
+  const saved = load(ACK_DISMISSED_KEY);
+  a.ackItems.forEach(function (it) {
+    const ak = ackKeys.get(it);
+    if (ak) saved[ak] = true;
+  });
+  store('local', ACK_DISMISSED_KEY, saved);
+}
+
 // Crisp diamond mark for Attention badges and items.
 export function attentionIcon() {
   const s = svg('svg', { class: 'att-ic', viewBox: '0 0 12 12', 'aria-hidden': 'true' });
   s.appendChild(svg('path', { d: 'M6 1L11 6L6 11L1 6Z' }));
+  return s;
+}
+
+// Crisp monochrome bell mark for acknowledgment pills and items.
+export function bellIcon() {
+  const s = svg('svg', { class: 'att-ic', viewBox: '0 0 12 12', 'aria-hidden': 'true' });
+  s.appendChild(svg('path', { d: 'M6 1.2a3.2 3.2 0 0 0-3.2 3.2v2.1L1.7 8.1a.5.5 0 0 0 .4.8h7.8a.5.5 0 0 0 .4-.8L9.2 6.5V4.4A3.2 3.2 0 0 0 6 1.2Zm-1.3 8.4a1.3 1.3 0 0 0 2.6 0H4.7Z' }));
   return s;
 }
 

@@ -15,6 +15,9 @@
   --good: #0ca30c; --warning: #fab219; --critical: #d03b3b;
   --edge: #898781; --edge-hl: #525252; --edge-opacity: 0.38; --frame: rgba(11,11,11,0.035); --dot: rgba(11,11,11,0.16); --stage-dot: rgba(11,11,11,0.045);
   --win-bg: rgba(252,252,251,0.88); --alert-bg: #fab219; --alert-ink: #1a1a19;
+  --ack-soft-bg: #fde8e8; --ack-soft-fg: #a62626; --ack-soft-border: rgba(208,59,59,0.55); --ack-glow: rgba(208,59,59,0.55);
+  --play-bg: #0ca30c; --play-fg: #ffffff; --play-border: #088208;
+  --err-bg: #d03b3b; --err-fg: #ffffff; --err-border: #a82828; --err-glow: rgba(208,59,59,0.62);
   --open-bg: rgba(252,252,251,0.72); --open-hover: rgba(240,239,234,0.86);
   --shadow: 0 1px 2px rgba(11,11,11,0.06), 0 6px 24px rgba(11,11,11,0.08);
 }
@@ -29,6 +32,9 @@
     --critical: #ff7777;
     --edge: #898781; --edge-hl: #acaba9; --edge-opacity: 0.4; --frame: rgba(255,255,255,0.03); --dot: rgba(255,255,255,0.16); --stage-dot: rgba(255,255,255,0.045);
     --win-bg: rgba(26,26,28,0.82); --alert-bg: #3b2d10; --alert-ink: #ffd479;
+    --ack-soft-bg: #3b1c1c; --ack-soft-fg: #ff9c9c; --ack-soft-border: rgba(255,119,119,0.55); --ack-glow: rgba(255,102,102,0.60);
+    --play-bg: #12b512; --play-fg: #ffffff; --play-border: #32d632;
+    --err-bg: #d94646; --err-fg: #ffffff; --err-border: #ff7777; --err-glow: rgba(255,102,102,0.65);
     --open-bg: rgba(32,32,36,0.68); --open-hover: rgba(46,46,52,0.82);
     --shadow: 0 2px 6px rgba(0,0,0,0.55), 0 12px 34px rgba(0,0,0,0.65);
   }
@@ -43,6 +49,9 @@
   --critical: #ff7777;
   --edge: #898781; --edge-hl: #acaba9; --edge-opacity: 0.4; --frame: rgba(255,255,255,0.03); --dot: rgba(255,255,255,0.16); --stage-dot: rgba(255,255,255,0.045);
   --win-bg: rgba(26,26,28,0.82); --alert-bg: #3b2d10; --alert-ink: #ffd479;
+  --ack-soft-bg: #3b1c1c; --ack-soft-fg: #ff9c9c; --ack-soft-border: rgba(255,119,119,0.55); --ack-glow: rgba(255,102,102,0.60);
+  --play-bg: #12b512; --play-fg: #ffffff; --play-border: #32d632;
+  --err-bg: #d94646; --err-fg: #ffffff; --err-border: #ff7777; --err-glow: rgba(255,102,102,0.65);
   --open-bg: rgba(32,32,36,0.68); --open-hover: rgba(46,46,52,0.82);
   --shadow: 0 2px 6px rgba(0,0,0,0.55), 0 12px 34px rgba(0,0,0,0.65);
 }
@@ -209,8 +218,8 @@ a.win-title:hover { color: var(--ink); text-decoration: underline; max-width: no
   color: var(--ink); font: 600 22px/1 system-ui, sans-serif; text-decoration: none;
   transition: opacity 140ms ease, background-color 140ms ease, visibility 0s linear 140ms;
 }
-.agent:has(.rm-chip, .open-chip) .agent-open { padding-top: 4px; }
-.agent:is(:hover, :focus-visible, :has(:focus-visible)):not(:has(.rm-chip:hover, .open-chip:hover)) .agent-open {
+.agent:has(.rm-chip, .open-chip, .ack-pill) .agent-open { padding-top: 4px; }
+.agent:is(:hover, :focus-visible, :has(:focus-visible)):not(:has(.rm-chip:hover, .open-chip:hover, .ack-pill:hover)) .agent-open {
   visibility: visible; opacity: 1; pointer-events: auto;
   transition: opacity 110ms ease, background-color 140ms ease, visibility 0s linear 0s;
 }
@@ -237,65 +246,55 @@ a.win-title:hover { color: var(--ink); text-decoration: underline; max-width: no
   position: absolute; right: -2px; top: -2px; width: 11px; height: 11px;
   border: 2px solid var(--fill-bg, var(--chip)); display: none;
 }
-.agent.running .run { display: block; border-radius: 50%; background: var(--good); }
-.agent.failed .run { display: block; border-radius: 2px; background: var(--critical); }
-/* Running: a round green dot and a green outline, both still. Waiting for the user: an amber diamond and outline;
-   motion means Attention, so only an agent needing Attention and not yet marked Seen moves: .glow marches a
-   dashed outline around the box (render.js draws the outline and sets its phase from the clock). */
-.agent.waiting .run { display: block; border-radius: 2px; background: var(--warning); transform: rotate(45deg); }
-.agent.running, .agent.waiting { border-style: solid; border-width: 1.5px; }
+/* Live host states sit in the top-center .host-pill; box borders mirror running, waiting and failed. */
+.agent.running, .agent.waiting, .agent.failed { border-style: solid; border-width: 1.5px; }
 .agent.running { border-color: var(--good); }
 .agent.waiting { border-color: var(--warning); }
+.agent.failed { border-color: var(--critical); }
 #btn-active.waiting, #btn-attention.waiting { border-color: var(--warning); }
-/* Marching ants: an amber dashed line just outside the box, travelling clockwise. It draws only the dashes --
-   no fill, no tint, nothing over the box's own background or text. Sizes are world px times --inv-k (1 / the
-   view's zoom, set on #world by render.js), so on screen they stay a 3 px offset, a 2 px line and 6 px dashes
-   with 4 px gaps at any zoom. An absolutely positioned child starts at the padding box, hence --need-border
-   in the offset. The period is GLOW_PERIOD in attention.js. */
-.agent > .need-ring { display: none; }   /* still, under reduced motion: the box keeps its waiting/alert look */
 @media (prefers-reduced-motion: no-preference) {
-  .agent > .need-ring {
-    display: block; position: absolute; overflow: visible; pointer-events: none;
-    --need-out: calc(3px * var(--inv-k));                             /* the gap outside the border box */
-    --need-gap: calc(var(--need-border, 1px) + var(--need-out));      /* the same, from the padding box */
-    left: calc(-1 * var(--need-gap)); top: calc(-1 * var(--need-gap));
-    width: calc(100% + 2 * var(--need-gap)); height: calc(100% + 2 * var(--need-gap));
-  }
-  .agent:is(.overseer, .running, .waiting) > .need-ring { --need-border: 1.5px; }
-  .agent > .need-ring rect {
-    fill: none; stroke: var(--warning);
-    stroke-width: calc(2px * var(--inv-k));
-    stroke-dasharray: calc(6px * var(--inv-k)) calc(4px * var(--inv-k));
-    rx: calc(9px + var(--need-out)); ry: calc(9px + var(--need-out));
-    animation: march linear infinite;
-  }
-  .agent.glow > .need-ring rect { animation-duration: 0.6s; }    /* one dash and gap (10 px) per period */
   @keyframes march {
     from { stroke-dashoffset: 0; }
-    to { stroke-dashoffset: calc(-10px * var(--inv-k)); }    /* 6 px dash + 4 px gap, clockwise */
+    to { stroke-dashoffset: calc(-10px * var(--inv-k)); }    /* 6 px dash + 4 px gap */
   }
 }
-/* Attention items: left-edge tags on the box's top edge, clear of the top-right roadmap chip. */
-.att-left {
-  position: absolute; top: -8px; left: 8px; z-index: 3;
-  display: inline-flex; align-items: center; gap: 4px; pointer-events: none;
-  /* --att-scale is max(1, 1 / zoom): below zoom 1 badges keep their zoom-1 size on screen */
-  transform: scale(var(--att-scale, 1)); transform-origin: 0% 100%;
+/* Top-left acknowledgment bell pill and top-center host state pill. */
+.ack-pill {
+  position: absolute; top: -9px; left: 5px; z-index: 4;
+  height: 17px; padding: 0 6px; border-radius: 9px; box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 1px solid var(--ack-soft-border); background: var(--ack-soft-bg); color: var(--ack-soft-fg);
+  font-size: 10px; font-weight: 650; letter-spacing: 0.01em; line-height: 1; white-space: nowrap;
+  cursor: pointer;
+  transform: scale(min(var(--att-scale, 1), 1.85)); transform-origin: 0% 100%;
 }
-.att-left > * { pointer-events: auto; }
-.att-badge, .att-count {
-  height: 15px; padding: 0 6px; border-radius: 8px; box-sizing: border-box;
-  border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink);
-  font: 650 9.5px/13px system-ui, -apple-system, sans-serif; white-space: nowrap;
+.ack-pill:hover { border-color: var(--critical); }
+@media (prefers-reduced-motion: no-preference) {
+  .ack-pill.unseen { animation: ack-glow 1.8s ease-in-out infinite; }
+  @keyframes ack-glow {
+    0%, 100% { box-shadow: 0 0 0 0 var(--ack-glow); }
+    50% { box-shadow: 0 0 0 4px var(--ack-glow), 0 0 10px var(--ack-glow); }
+  }
 }
-.att-badge { display: inline-flex; align-items: center; gap: 3px; }
-/* Below zoom 1 the badge is enlarged to keep its size: a small marker, symbol and count only. */
-#world.tight .att-badge .att-word { display: none; }
-#world.tight .att-badge { padding: 0 4px; }
-.att-count { cursor: pointer; }
-.att-badge.alert, .att-count.alert { border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink); }
-.att-badge.muted { color: var(--muted); padding: 0 4px; }
-.att-ic { flex: none; display: block; width: 11px; height: 11px; fill: currentColor; }   /* one drawing per kind, in the badge's colour */
+.host-pill {
+  position: absolute; top: -10px; left: 48%; z-index: 5;
+  width: 18px; height: 18px; border-radius: 9px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  pointer-events: none;
+  transform: translateX(-50%) scale(min(var(--att-scale, 1), 1.75)); transform-origin: 50% 100%;
+}
+.host-pill svg { width: 10px; height: 10px; display: block; fill: currentColor; }
+.host-pill.play { background: var(--play-bg); color: var(--play-fg); border: 1px solid var(--play-border); }
+.host-pill.pause { background: var(--alert-bg); color: var(--alert-ink); border: 1px solid var(--warning); }
+.host-pill.error { background: var(--err-bg); color: var(--err-fg); border: 1px solid var(--err-border); }
+@media (prefers-reduced-motion: no-preference) {
+  .host-pill.error { animation: err-glow 1.6s ease-in-out infinite; }
+  @keyframes err-glow {
+    0%, 100% { box-shadow: 0 0 0 0 var(--err-glow); }
+    50% { box-shadow: 0 0 0 4px var(--err-glow), 0 0 10px var(--err-glow); }
+  }
+}
+.att-ic { flex: none; display: block; width: 10px; height: 10px; fill: currentColor; }   /* one drawing per kind, in the badge's colour */
 .txt { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
 .top { display: flex; align-items: flex-start; gap: 6px; }
 .name {
@@ -387,16 +386,27 @@ body.dragging .agent { pointer-events: none; }
 }
 #tip .t-open:hover { border-color: var(--muted); }
 #tip .t-sub { color: var(--ink-2); margin-bottom: 6px; }
-#tip .t-sec-head { font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin: 6px 0 4px; }
+#tip .t-sec-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin: 6px 0 4px;
+}
+#tip .t-sec-head button {
+  padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px;
+  background: transparent; color: var(--muted); font-size: 10.5px; font-weight: 500;
+  letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+#tip .t-sec-head button:hover { color: var(--ink); border-color: var(--muted); }
 #tip dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
 #tip dt { color: var(--muted); }
 #tip dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-/* Attention items lead the card, followed by other open items. */
+/* Acknowledgments, then Attention items, followed by other open items. */
 #tip .t-items { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 #tip .t-item { display: flex; align-items: flex-start; gap: 6px; padding: 1px 0 1px 7px; border-left: 2px solid transparent; }
 #tip .t-item.alert { border-left-color: var(--warning); }
+#tip .t-item.ack { border-left-color: var(--ack-soft-border); }
 #tip .t-kind { flex: none; display: flex; align-items: center; justify-content: center; width: 12px; margin-top: 3px; color: var(--ink-2); }
 #tip .t-item.alert .t-kind { color: var(--warning); }
+#tip .t-item.ack .t-kind { color: var(--ack-soft-fg); }
 #tip .t-item .att-ic { width: 10px; height: 10px; }
 .st-dot { display: inline-block; width: 7px; height: 7px; border-radius: 2px; background: var(--muted); }
 .st-dot.st-wip { background: var(--warning); }
@@ -541,7 +551,7 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
 
 /* Top-right open count pill and Roadmap graph chip on agent boxes. */
 .rm-chip, .open-chip {
-  position: absolute; top: -9px; right: 8px; z-index: 4;
+  position: absolute; top: -9px; right: 5px; z-index: 4;
   height: 17px; padding: 0 7px; border-radius: 9px; box-sizing: border-box;
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 10px; font-weight: 600; letter-spacing: 0.01em; line-height: 1; white-space: nowrap;
@@ -565,7 +575,22 @@ td .k { display: inline-flex; align-items: center; gap: 5px; }
   border-color: var(--rm-chip-hover-border, #0f766e);
   color: var(--rm-chip-hover-ink, #093d38);
 }
+.open-chip.alert, .rm-chip.alert {
+  border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
+  transform: scale(min(var(--att-scale, 1), 1.85));
+}
+.open-chip.alert:hover, .rm-chip.alert:hover {
+  border-color: var(--warning); background: var(--alert-bg); color: var(--alert-ink);
+  filter: brightness(0.96);
+}
 .rm-chip svg { width: 10px; height: 10px; flex: none; }
+/* Overview zoom: compact all 3 top-edge slots so they never overlap. */
+#world.tight .ack-pill .ack-word,
+#world.tight .open-chip .u-word, #world.tight .open-chip .u-rest,
+#world.tight .rm-chip .u-word, #world.tight .rm-chip .u-rest { display: none; }
+#world.tight .ack-pill,
+#world.tight .open-chip,
+#world.tight .rm-chip { padding: 0 4px; gap: 2px; }
 #tip .t-roadmaps { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 #tip .t-rm-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;

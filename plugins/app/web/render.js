@@ -5,7 +5,7 @@ import { canEdit, persistViewport } from './actions.js';
 import { groupName } from './model.js';
 import { app, currentLayout, groupOf } from './state.js';
 import { stateText } from './model.js';
-import { attentionIcon, glowDelay, phaseDelay } from './attention.js';
+import { attentionIcon, bellIcon, phaseDelay } from './attention.js';
 import { $, el, svg, clamp, plural, store } from './util.js';
 import { CHIP_W, CHIP_H, CW, CH, conflicts, framePixels } from './grid.js';
 import { boxOf, openMembers, scene } from './layout.js';
@@ -28,13 +28,7 @@ function buildChip(a) {
   if (!a.linked) node.classList.add('unlinked');
   if (a.pinned) node.classList.add('pinned');
   if (a.run) node.classList.add(a.run);
-  if (a.needs && !a.seen) {
-    node.classList.add('glow');
-    // Phase from the wall clock so a redraw carries on instead of restarting; inserted first
-    // so the box's own badges and text paint over it.
-    node.insertBefore(needRing(glowDelay()), node.firstChild);
-  }
-  if (a.state === 'failed') node.classList.add('failed');
+  if (a.needs && !a.seen) node.classList.add('glow');
   if (a.pct != null && a.pct >= CRIT) node.classList.add('crit');
   else if (a.pct != null && a.pct >= WARN) node.classList.add('warn');
 
@@ -74,22 +68,28 @@ function buildChip(a) {
     node.appendChild(open);
   }
 
-  // Attention count badge (top-left) and open count / roadmap chip (top-right).
-  if (a.attItems && a.attItems.length) {
-    const activeCount = a.attItems.filter(it => !it.snoozedUntil).length;
-    const muted = activeCount === 0;
-    const left = el('span', 'att-left');
-    const b = el('span', 'att-badge' + (muted ? ' muted' : ' alert'));
-    b.appendChild(attentionIcon());
-    b.appendChild(el('span', 'att-n', String(muted ? a.attItems.length : activeCount)));
-    if (!muted) b.appendChild(el('span', 'att-word', 'attention'));
-    left.appendChild(b);
-    node.appendChild(left);
+  // Top-edge 3-slot grammar: left = acknowledgments, center = live host state, right = unified tasks / roadmap.
+  if (a.ackItems && a.ackItems.length) {
+    const ack = el('button', 'ack-pill' + (a.unseenAcks ? ' unseen' : ''));
+    ack.type = 'button';
+    ack.appendChild(bellIcon());
+    ack.appendChild(el('span', 'ack-n', String(a.ackItems.length)));
+    ack.appendChild(el('span', 'ack-word', ' ack'));
+    node.appendChild(ack);
   }
+  if (a.run === 'running' || a.run === 'waiting' || a.run === 'failed') {
+    const kind = a.run === 'running' ? 'play' : a.run === 'waiting' ? 'pause' : 'error';
+    const hp = el('span', 'host-pill ' + kind);
+    hp.setAttribute('aria-hidden', 'true');
+    hp.appendChild(hostIcon(kind));
+    node.appendChild(hp);
+  }
+  const activeAttCount = (a.attItems || []).filter(it => !it.snoozedUntil).length;
   if (a.roadmaps && a.roadmaps.length) {
     const owned = a.roadmaps.filter(r => r.mode === 'owner');
     const first = owned[0] || a.roadmaps[0];
-    const chip = el('button', 'rm-chip');
+    const openCount = a.items.length || first.open;
+    const chip = el('button', 'rm-chip' + (activeAttCount > 0 ? ' alert' : ''));
     chip.type = 'button';
     chip.dataset.roadmap = first.id;
     if (first.lane) chip.dataset.lane = first.lane;
@@ -98,14 +98,40 @@ function buildChip(a) {
     ic.appendChild(svg('circle', { cx: 9.8, cy: 3, r: 1.6, fill: 'currentColor' }));
     ic.appendChild(svg('circle', { cx: 9.8, cy: 9, r: 1.6, fill: 'currentColor' }));
     ic.appendChild(svg('path', { d: 'M3.8 6 C6 6 6.5 3 8.2 3 M3.8 6 C6 6 6.5 9 8.2 9', stroke: 'currentColor', 'stroke-width': 1.3, fill: 'none' }));
-    const openCount = a.items.length || first.open;
-    const label = openCount ? plural(openCount, 'task', 'tasks') : 'roadmap';
     chip.appendChild(ic);
-    chip.appendChild(el('span', '', label));
+    if (activeAttCount > 0) {
+      chip.appendChild(attentionIcon());
+      chip.appendChild(el('span', 'u-num', String(activeAttCount)));
+      if (openCount > activeAttCount) {
+        chip.appendChild(el('span', 'u-rest', ' · ' + openCount));
+        chip.appendChild(el('span', 'u-word', openCount === 1 ? ' task' : ' tasks'));
+      } else {
+        chip.appendChild(el('span', 'u-word', activeAttCount === 1 ? ' task' : ' tasks'));
+      }
+    } else if (openCount) {
+      chip.appendChild(el('span', 'u-num', String(openCount)));
+      chip.appendChild(el('span', 'u-word', openCount === 1 ? ' task' : ' tasks'));
+    } else {
+      chip.appendChild(el('span', 'u-word', 'roadmap'));
+    }
     node.appendChild(chip);
   } else if (a.items && a.items.length) {
-    const chip = el('button', 'open-chip', plural(a.items.length, 'task', 'tasks'));
+    const openCount = a.items.length;
+    const chip = el('button', 'open-chip' + (activeAttCount > 0 ? ' alert' : ''));
     chip.type = 'button';
+    if (activeAttCount > 0) {
+      chip.appendChild(attentionIcon());
+      chip.appendChild(el('span', 'u-num', String(activeAttCount)));
+      if (openCount > activeAttCount) {
+        chip.appendChild(el('span', 'u-rest', ' · ' + openCount));
+        chip.appendChild(el('span', 'u-word', openCount === 1 ? ' task' : ' tasks'));
+      } else {
+        chip.appendChild(el('span', 'u-word', activeAttCount === 1 ? ' task' : ' tasks'));
+      }
+    } else {
+      chip.appendChild(el('span', 'u-num', String(openCount)));
+      chip.appendChild(el('span', 'u-word', openCount === 1 ? ' task' : ' tasks'));
+    }
     node.appendChild(chip);
   }
 
@@ -113,19 +139,23 @@ function buildChip(a) {
     ', context ' + (a.pct != null ? Math.round(a.pct) + ' percent' : 'unknown') + (a.pinned ? ', pinned' : '') +
     (a.linked ? ', oversees ' + a.out.length + ', overseen by ' + a.inn.length : ', no oversight links') +
     ', window ' + a.win.name + ', ' + stateText(a, true) +
+    (a.ackItems.length ? ', ' + plural(a.ackItems.length, 'acknowledgment', 'acknowledgments') : '') +
     (a.attItems.length ? ', ' + a.attItems.length + ' attention' : '') +
     (a.items.length ? ', ' + plural(a.items.length, 'task', 'tasks') : ''));
   a.el = node;
   return node;
 }
 
-// The dashed outline that travels around a box that needs the user (map.css: .need-ring; the rect's own
-// animation carries the phase, set here from the clock).
-function needRing(delay) {
-  const s = svg('svg', { 'class': 'need-ring', 'aria-hidden': 'true' });
-  const r = svg('rect', { width: '100%', height: '100%' });
-  r.style.animationDelay = delay;
-  s.appendChild(r);
+function hostIcon(kind) {
+  const s = svg('svg', { viewBox: '0 0 10 10', 'aria-hidden': 'true' });
+  if (kind === 'play') {
+    s.appendChild(svg('path', { d: 'M2.5 1.5L9 5L2.5 8.5Z' }));
+  } else if (kind === 'pause') {
+    s.appendChild(svg('rect', { x: 2, y: 1.6, width: 2.2, height: 6.8, rx: 0.6 }));
+    s.appendChild(svg('rect', { x: 5.8, y: 1.6, width: 2.2, height: 6.8, rx: 0.6 }));
+  } else {
+    s.appendChild(svg('path', { d: 'M2.2 2.2L7.8 7.8M7.8 2.2L2.2 7.8', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', fill: 'none' }));
+  }
   return s;
 }
 
@@ -186,7 +216,10 @@ export function renderAll() {
   const nextChip = focusedChip && m.byId.get(focusedChip.dataset.id)?.el;
   if (nextChip) {
     const next = focused === focusedChip ? nextChip : nextChip.querySelector(
-      focused.matches('.agent-open') ? '.agent-open' : focused.matches('.open-chip') ? '.open-chip' : '.rm-chip'
+      focused.matches('.agent-open') ? '.agent-open'
+        : focused.matches('.ack-pill') ? '.ack-pill'
+        : focused.matches('.open-chip') ? '.open-chip'
+        : '.rm-chip'
     );
     (next || nextChip).focus({ preventScroll: true });
   }

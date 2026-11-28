@@ -88,7 +88,7 @@ function endDrag(d, apply) {
 }
 
 stage.addEventListener('pointerdown', function (e) {
-  if (!canEdit() || e.button !== 0 || e.ctrlKey || e.metaKey || e.target.closest(CHROME + ', .agent-open, .rm-chip, .open-chip')) return;
+  if (!canEdit() || e.button !== 0 || e.ctrlKey || e.metaKey || e.target.closest(CHROME + ', .agent-open, .rm-chip, .open-chip, .ack-pill')) return;
   closeMenu(); closePopover();
   const title = e.target.closest('.frame-title'), winEl = e.target.closest('.win');
   const view = app.ui.view;
@@ -187,6 +187,12 @@ stage.addEventListener('click', function (e) {
   }
   const openChip = e.target.closest('.open-chip');
   if (openChip && chip) {
+    e.preventDefault(); e.stopPropagation();
+    toggleTip(chip.dataset.id);
+    return;
+  }
+  const ackPill = e.target.closest('.ack-pill');
+  if (ackPill && chip) {
     e.preventDefault(); e.stopPropagation();
     toggleTip(chip.dataset.id);
     return;
@@ -444,7 +450,6 @@ function agentMenu(a) {
       if (!cur) return;
       markSeen(cur);
       cur.el.classList.remove('glow');
-      cur.el.querySelector('.need-ring')?.remove();
     });
     mSep();
   }

@@ -23,6 +23,7 @@ A task is a record in a `collection.<name>/` folder in your own brain. Write onl
 - Blocked: `blocked`, or a `needs` target not `done`.
 
 Agents Map lists tasks needing Attention first, then other open tasks. Roadmap graphs collections whose tasks use `needs` or `serves`.
+`collection.awaiting-acknowledgment/` appears as acknowledgments, apart from tasks; `done` closes one.
 
 ## Register a collection
 

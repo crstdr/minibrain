@@ -39,6 +39,7 @@ ALLOWED_LINK_SCHEMES = ("repoprompt-ce",)
 RESERVED_STATES = ("done", "in-progress", "blocked", "awaiting-user")
 SEMANTIC_FIELDS = frozenset({"state", "needs", "serves", "due", "lane", "lane-link"})
 RESERVED_IDS = frozenset({"default"})
+ACK_COLLECTION_FOLDER = "collection.awaiting-acknowledgment"
 
 SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 FIELD = re.compile(r"^- ([A-Za-z][\w-]*):(?:[ \t](.*)|$)")
@@ -647,10 +648,19 @@ def _item_sort_key(item):
     return (rank, sub, item["due"] or "9999", item["id"])
 
 
+def _is_ack_entry(entry):
+    col = entry.get("collection", "")
+    return (
+        (bool(col) and os.path.basename(os.path.normpath(str(col))) == ACK_COLLECTION_FOLDER)
+        or entry.get("id") == "awaiting-acknowledgment"
+    )
+
+
 def _summarize_loaded(entry, items, archived, incomplete, agents, now=None, allowed_schemes=ALLOWED_LINK_SCHEMES, external_items=None, has_incoming=False):
     """Build one unified Agents Map collection block from already-loaded items."""
     derive(items, archived=archived, now=now, external_items=external_items)
-    is_graph = has_graph_links(items, has_incoming=has_incoming)
+    is_ack = _is_ack_entry(entry)
+    is_graph = False if is_ack else has_graph_links(items, has_incoming=has_incoming)
     lanes_needed = {it["lane"] for it in items.values() if it["open"] and it["lane"]}
     if entry["lane"]:
         lanes_needed.add(entry["lane"])
@@ -702,6 +712,8 @@ def _summarize_loaded(entry, items, archived, incomplete, agents, now=None, allo
         "lanes": lane_counts,
         "items": out,
     }
+    if is_ack:
+        block["role"] = "acknowledgment"
     warnings = []
     if incomplete:
         block["incomplete"] = True
@@ -727,7 +739,7 @@ def collection_summary(
     items, archived, _, _, incomplete = _load_all(collection_dir)
     if not items and incomplete:
         return None, ["Collection '%s' is unreadable." % label]
-    entry = {"id": source_id, "title": label, "lane": lane, "lane_link": lane_link}
+    entry = {"id": source_id, "collection": str(collection_dir), "title": label, "lane": lane, "lane_link": lane_link}
     return _summarize_loaded(entry, items, archived, incomplete, agents, now=now, allowed_schemes=allowed_schemes)
 
 
@@ -936,7 +948,7 @@ def _load_registry_graph(entries, now=None):
     incoming = {rec["entry"]["id"]: set() for rec in records}
     external_items = {}
     for rec in records:
-        if rec["items"] is None:
+        if rec["items"] is None or _is_ack_entry(rec["entry"]):
             continue
         cid = rec["entry"]["id"]
         for rid, item in rec["items"].items():
@@ -944,7 +956,7 @@ def _load_registry_graph(entries, now=None):
 
     # Resolve cross-collection needs and serves strictly by unique registry id (<registry-id>/<id>).
     for rec in records:
-        if rec["items"] is None:
+        if rec["items"] is None or _is_ack_entry(rec["entry"]):
             continue
         cid = rec["entry"]["id"]
         items, archived = rec["items"], rec["archived"]
@@ -1011,7 +1023,9 @@ def _load_registry_graph(entries, now=None):
         if rec["items"] is None:
             continue
         derive(rec["items"], archived=rec["archived"], now=now, external_items=external_items)
-        rec["has_graph"] = has_graph_links(rec["items"], has_incoming=bool(incoming.get(rec["entry"]["id"])))
+        rec["has_graph"] = False if _is_ack_entry(rec["entry"]) else has_graph_links(
+            rec["items"], has_incoming=bool(incoming.get(rec["entry"]["id"]))
+        )
     return records, by_id, external_items, incoming
 
 

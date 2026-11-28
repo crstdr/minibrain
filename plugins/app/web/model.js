@@ -143,8 +143,8 @@ export function buildModel(graph, arr, layout, shared) {
     a.sourceName = String(a.name); a.name = agentNames ? agentNames.get(a.id) : a.sourceName; a.model = String(a.model); a.state = String(a.state); a.cli = String(a.cli);
     // What the app last saved, shown only while it can still be true (the server marks the rest stale).
     a.stale = a.stale === true;
-    a.run = a.stale ? null : a.state === 'running' ? 'running' : a.state.indexOf('waitingFor') === 0 ? 'waiting' : null;
-    a.needs = a.run === 'waiting';   // needs Attention: motion, bar count and filter read this flag
+    a.run = a.stale ? null : a.state === 'running' ? 'running' : a.state.indexOf('waitingFor') === 0 ? 'waiting' : (a.state === 'failed' || a.state === 'error') ? 'failed' : null;
+    a.needs = a.run === 'waiting' || a.run === 'failed';   // needs Attention: bar count and filter read this flag
     a.heat = heatOf(raw, graph.generated);
     a.pct = a.used && a.window ? Math.min(100, a.used / a.window * 100) : null;
     const c = Object.prototype.hasOwnProperty.call(CLI, a.cli) ? CLI[a.cli] : [a.cli, a.cli.slice(0, 2).toUpperCase()];
