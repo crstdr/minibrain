@@ -146,15 +146,18 @@ function buildChip(a) {
 }
 
 function hostIcon(kind) {
-  const s = svg('svg', { viewBox: '0 0 10 10', 'aria-hidden': 'true' });
+  const s = svg('svg', { viewBox: '0 0 18 18', 'aria-hidden': 'true' });
+  s.appendChild(svg('circle', { 'class': 'hp-bg', cx: 9, cy: 9, r: 8.25 }));
+  const g = svg('g', { 'class': 'hp-glyph' });
   if (kind === 'play') {
-    s.appendChild(svg('path', { d: 'M2.5 1.5L9 5L2.5 8.5Z' }));
+    g.appendChild(svg('path', { d: 'M6.5 5.2L12.7 9L6.5 12.8Z' }));
   } else if (kind === 'pause') {
-    s.appendChild(svg('rect', { x: 2, y: 1.6, width: 2.2, height: 6.8, rx: 0.6 }));
-    s.appendChild(svg('rect', { x: 5.8, y: 1.6, width: 2.2, height: 6.8, rx: 0.6 }));
+    g.appendChild(svg('rect', { x: 5.8, y: 5.4, width: 2.3, height: 7.2, rx: 0.6 }));
+    g.appendChild(svg('rect', { x: 9.9, y: 5.4, width: 2.3, height: 7.2, rx: 0.6 }));
   } else {
-    s.appendChild(svg('path', { d: 'M2.2 2.2L7.8 7.8M7.8 2.2L2.2 7.8', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', fill: 'none' }));
+    g.appendChild(svg('path', { d: 'M6 6L12 12M12 6L6 12', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', fill: 'none' }));
   }
+  s.appendChild(g);
   return s;
 }
 

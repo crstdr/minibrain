@@ -278,15 +278,20 @@ a.win-title:hover { color: var(--ink); text-decoration: underline; max-width: no
 }
 .host-pill {
   position: absolute; top: -10px; left: 41%; z-index: 5;
-  width: 18px; height: 18px; border-radius: 9px; box-sizing: border-box;
-  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box;
+  display: block; padding: 0; border: 0; background: none;
   pointer-events: none;
   transform: translateX(-50%) scale(min(var(--att-scale, 1), 1.2)); transform-origin: 50% 100%;
 }
-.host-pill svg { width: 10px; height: 10px; display: block; fill: currentColor; }
-.host-pill.play { background: var(--play-bg); color: var(--play-fg); border: 1px solid var(--play-border); }
-.host-pill.pause { background: var(--alert-bg); color: var(--alert-ink); border: 1px solid var(--warning); }
-.host-pill.error { background: var(--err-bg); color: var(--err-fg); border: 1px solid var(--err-border); }
+.host-pill svg { width: 18px; height: 18px; display: block; overflow: visible; }
+.host-pill .hp-bg { stroke-width: 1.2; }
+.host-pill .hp-glyph { fill: currentColor; }
+.host-pill.play { color: var(--play-fg); }
+.host-pill.play .hp-bg { fill: var(--play-bg); stroke: var(--play-border); }
+.host-pill.pause { color: var(--alert-ink); }
+.host-pill.pause .hp-bg { fill: var(--alert-bg); stroke: var(--warning); }
+.host-pill.error { color: var(--err-fg); }
+.host-pill.error .hp-bg { fill: var(--err-bg); stroke: var(--err-border); }
 @media (prefers-reduced-motion: no-preference) {
   .host-pill.error { animation: err-glow 1.6s ease-in-out infinite; }
   @keyframes err-glow {
