@@ -5,36 +5,50 @@
   </picture>
 </p>
 
-# Minibrain
+<h1 align="center">minibrain</h1>
 
-**Drop-in, modular working memory for dependable AI agents.**
+<p align="center">
+  <strong>A drop-in, folder-based memory system for dependable AI collaborators.</strong><br>
+  <a href="https://minibrain.dev/">minibrain.dev</a> &middot;
+  <a href="https://github.com/crstdr/minibrain/releases">Releases</a> &middot;
+  <a href="LICENSE">MIT license</a>
+</p>
 
-Each brain is a plain folder with its own Git history. The agent keeps that memory organised, carries its goals, decisions and unfinished work across sessions and context compactions, and tracks the decisions that need your judgment.
+An AI agent is only as dependable as its memory. Minibrain adds a lean set of working instructions to any folder to help your agent keep track of priorities, decisions, boundaries and unfinished work across sessions and context compactions. The instructions guide it to keep that memory organised and relevant as work evolves.
 
-Minibrain is minimal by design. A short instruction set says what memory must preserve and leaves the organising to the model.
+```text
+Update this folder with the memory system from https://github.com/crstdr/minibrain.
+```
 
-One prompt adds a brain to any folder, and there is no server to run. Several agents can share one brain, saving one at a time, and with RepoPrompt CE you can link brains into teams.
+Open your folder in Claude Code, Codex, OpenCode, pi or any agent-enabled editor, and paste the prompt above.
 
-## Installation
+<!-- Drag-and-drop minibrain-0.10-demo.mp4 here in GitHub's README editor for an inline video player -->
 
-Open the folder you want to equip with minibrain in your preferred coding-agent tool—Claude Code, Codex, OpenCode, pi, or an agent-enabled editor—and prompt:
+## What you get
 
-> Update this folder with the memory system from https://github.com/crstdr/minibrain.
-
-## Features
-
-- **Adapts to your folder.** Starts fresh or builds on existing instructions, conventions and knowledge.
-- **Local files, Git history.** The supplied setup uses a local Git repository to track changes, inspect history and recover earlier saved versions. GitHub isn’t required.
-- **Principles over rigid templates.** Defines what memory must preserve and provides concrete starting points, while leaving organisation and adaptation to the agent’s judgment.
-- **Continuity beyond facts.** Carries goals, decisions, permission conditions and unfinished work across sessions.
-- **Agent-maintained.** Guides the agent to keep memory current and useful as its responsibilities grow.
+- **Adapts to your folder.** Starts fresh or builds on existing instructions, conventions and knowledge, using short principles instead of rigid templates.
+- **Local files, Git history.** Uses a local Git repository to track changes, inspect history and recover earlier saved versions. GitHub is not required.
+- **Portable across tools and models.** Identity, rules and memory stay in the folder rather than inside one provider or harness.
+- **Built-in memory rituals.** Session resume keeps startup context lean, checkpoint verifies structure and commits durable changes, and reflect stores new rules and corrections where they apply.
+- **Collections primitive.** Plain-Markdown folders (`collection.<name>/`) scale a brain to structured sets: awaiting-acknowledgment inboxes, tasks, shared assessments and cross-brain roadmaps.
 - **Human judgment where it matters.** Tracks decisions waiting on you and notable outcomes awaiting your acknowledgment.
-- **Collections primitive.** Scales a brain to support large sets of related items: dependencies, shared assessments, governed priorities. Optional; still plain local files.
 - **[RepoPrompt CE](https://github.com/repoprompt/repoprompt-ce) bonus.** Optional overseer guidance helps coordinate multiple agent lanes while preserving responsibilities, progress and pending decisions across sessions.
 
-## Plugins (beta)
+## Minibrain app (alpha)
 
-The optional [minibrain app](plugins/app/SETUP.md) (alpha) adds local observability and visualisation for multi-agent work through Agents Map, Roadmap and Tasks. See [plugins](plugins/README.md).
+The optional [minibrain app](plugins/app/SETUP.md) adds a local, read-only view over your brains and their collections: **Agents Map** for live activity, active links, open tasks and what needs you (macOS with RepoPrompt CE, plus a built-in sample-data demo that runs anywhere), **Roadmap** for visual dependency graphs across one or many brains (any OS), and plain-Markdown **Tasks**.
+
+To install the app, prompt your coding agent:
+
+```text
+Set up the minibrain app from https://github.com/crstdr/minibrain.
+```
+
+See [plugins](plugins/README.md) and [plugins/app/README.md](plugins/app/README.md) for details and `--demo` commands.
+
+## Benchmarks
+
+Claims about agent memory are easy to make and hard to check. We publish controlled runs and cost comparisons at [minibrain.dev](https://minibrain.dev/), including [Harness memory: still useful?](https://minibrain.dev/harness-memory/) and [Nine models as project manager: score against price](https://minibrain.dev/model-bench/).
 
 ## For agents
 
@@ -42,8 +56,8 @@ The optional [minibrain app](plugins/app/SETUP.md) (alpha) adds local observabil
 - Upgrade: read local instructions and adoption record, then [Upgrading](SETUP.md#upgrading).
 - Add a plugin: [plugins/README.md](plugins/README.md).
 - Read source online or in a temporary checkout outside the destination.
-- After installation, follow local instructions—not this repository.
+- After installation, follow local instructions rather than this repository.
 
 ---
 
-[MIT license](LICENSE).
+[Website](https://minibrain.dev/), [Releases](https://github.com/crstdr/minibrain/releases), [MIT license](LICENSE).
