@@ -176,13 +176,13 @@ class PluginTests(unittest.TestCase):
             path.relative_to(ROOT): path.read_text(encoding="utf-8")
             for path in PLUGINS.rglob("*") if path.is_file() and path.suffix != ".png"  # icons are binary
         }
-        for filename, heading in (("README.md", "Plugins"), ("SETUP.md", "Optional plugins")):
-            match = re.search(
-                rf"^## {heading} \(beta\)\n(.*?)(?=^## |\Z)",
-                (ROOT / filename).read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL,
-            )
-            self.assertIsNotNone(match)
-            sources[filename] = match[0]
+        sources["README.md"] = (ROOT / "README.md").read_text(encoding="utf-8")
+        match = re.search(
+            r"^## Optional plugins \(beta\)\n(.*?)(?=^## |\Z)",
+            (ROOT / "SETUP.md").read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        sources["SETUP.md"] = match[0]
         for path, source in sources.items():
             with self.subTest(path=path):
                 source = unescape(source)
