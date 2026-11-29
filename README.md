@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/fd8c9160-9dc2-4e4d-85b5-47c0dfc12326
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/minibrain-logo-dark.svg">
@@ -36,7 +40,7 @@ Open your folder in Claude Code, Codex, OpenCode, pi or any agent-enabled editor
 
 The optional [minibrain app](plugins/app/SETUP.md) adds a local, read-only view over your brains and their collections: **Agents Map** for live activity, active links, open tasks and what needs you (macOS with RepoPrompt CE, plus a built-in sample-data demo that runs anywhere), **Roadmap** for visual dependency graphs across one or many brains (any OS), and plain-Markdown **Tasks**.
 
-https://github.com/user-attachments/assets/b48e758b-dfae-4f0b-ba9b-4fd097962b59
+https://github.com/user-attachments/assets/42073b5a-2d26-4132-b1a1-eb0f6cae51bb
 
 To install the app, prompt your coding agent:
 
