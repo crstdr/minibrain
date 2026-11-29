@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/fd8c9160-9dc2-4e4d-85b5-47c0dfc12326
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/minibrain-logo-dark.svg">
