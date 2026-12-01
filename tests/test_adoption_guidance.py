@@ -21,9 +21,13 @@ class AdoptionGuidanceTests(unittest.TestCase):
 
     def test_readme_keeps_the_two_audiences_and_routes_to_setup(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
-        installation = section(text, "## Installation")
+        self.assertIn(
+            "\n```text\n"
+            "Update this folder with the memory system from https://github.com/crstdr/minibrain.\n"
+            "```\n",
+            text,
+        )
         agents = section(text, "## For agents")
-        self.assertIn("https://github.com/crstdr/minibrain", installation)
         for target in ("SETUP.md", "SETUP.md#upgrading"):
             self.assertIn(target, re.findall(r"\[[^\]]+\]\(([^)]+)\)", agents))
 
