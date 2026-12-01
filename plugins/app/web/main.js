@@ -3,7 +3,7 @@
 import { app } from './state.js';
 import { $, el, store } from './util.js';
 import { fit, fitWindow } from './render.js';
-import { boot, canEdit, changeLayout, changed, expireSnoozes, flushViewport, history, rebuild, redraw, refresh, refreshFromServer, syncArrangement, setCounts, setDark, setHover, setLinks, setLive, setPin, setRecent, setWake, syncThemeColor } from './actions.js';
+import { boot, canEdit, changeLayout, changed, doPack, expireSnoozes, flushViewport, history, rebuild, redraw, refresh, refreshFromServer, syncArrangement, setAutopack, setCounts, setDark, setHover, setLinks, setLive, setPin, setRecent, setWake, syncThemeColor } from './actions.js';
 import { idle } from './server.js';
 import { activeQuery, applyFilter, closePopover, groupByName, isActiveQuery, hideTip, initLegend, openAttention, openLayouts, openSaveForm, openSaves, queryKey, renderIndex, renderView, syncTableSelection, toggleTable } from './panels.js';
 import { cancelDrag, closeMenu } from './interact.js';
@@ -71,6 +71,7 @@ $('opt-links').addEventListener('change', ready(function () { setLinks($('opt-li
 $('opt-counts').addEventListener('change', ready(function () { setCounts($('opt-counts').checked); }));
 $('opt-wake').addEventListener('change', ready(function () { setWake($('opt-wake').checked); }));
 $('opt-recent').addEventListener('change', function () { setRecent($('opt-recent').checked); });
+$('opt-autopack').addEventListener('change', ready(function () { setAutopack($('opt-autopack').checked); }));
 $('opt-live').addEventListener('change', function () { setLive($('opt-live').checked); });
 window.setInterval(function () { if (app.ui.live && app.model && !document.hidden) refresh(); }, 5000);
 window.setInterval(function () { if (!app.ui.live) expireSnoozes(); }, 60000);
@@ -82,6 +83,7 @@ $('btn-active').addEventListener('click', ready(function () {
 $('opt-dark').addEventListener('change', function () { setDark($('opt-dark').checked); });
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { syncThemeColor(); if (app.model) redraw(); });
 $('btn-fit').addEventListener('click', ready(function () { fit(true); }));
+$('btn-pack').addEventListener('click', ready(function () { doPack(); }));
 $('btn-table').addEventListener('click', ready(function () { toggleTable(); }));
 $('btn-layouts').addEventListener('click', ready(() => {
   if ($('popover').dataset.kind === 'layouts') closePopover(true);
@@ -151,6 +153,7 @@ document.addEventListener('keydown', function (e) {
   else if (e.key === 'ArrowRight' && !inTable) { e.preventDefault(); if (canRedo) history('redo'); }
   else if (e.key === '/') { e.preventDefault(); search.focus(); search.select(); }
   else if ((e.key === 'f' || e.key === 'F') && canEdit()) fit(true);
+  else if ((e.key === 'p' || e.key === 'P') && canEdit()) doPack();
   else if (e.key === 't' || e.key === 'T') toggleTable();
   else if (e.key === 'l' || e.key === 'L') setLinks(!app.ui.links);
   else if (e.key === 'w' || e.key === 'W') setWake(!app.ui.wake);

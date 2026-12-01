@@ -510,6 +510,7 @@ export function renderView() {
   $('opt-counts').checked = app.ui.counts;
   $('opt-wake').checked = app.ui.wake;
   $('opt-recent').checked = app.ui.recent;
+  $('opt-autopack').checked = !!app.ui.autopack;
   $('opt-live').checked = app.ui.live;
   $('opt-dark').checked = document.documentElement.dataset.theme
     ? document.documentElement.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;

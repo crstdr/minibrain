@@ -17,6 +17,7 @@ export const app = {
     view: { k: 1, tx: 0, ty: 0, auto: true },   // auto: keep fitting on resize until the user pans or zooms
     links: true,        // global links toggle
     recent: true,       // also show recent agents without links
+    autopack: false,    // keep the map packed and fitted on changes
     wake: false,        // overseers' second line shows their auto-wake settings
     live: true,         // refresh on a timer
     obfuscate: false,

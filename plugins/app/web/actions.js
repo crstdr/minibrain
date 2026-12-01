@@ -5,9 +5,9 @@ import { app, currentLayout, membership } from './state.js';
 import { store } from './util.js';
 import { buildModel, heatOf, linkActivity } from './model.js';
 import { conflicts } from './grid.js';
-import { placeMissing, scene, tidyAll, tidyMembers } from './layout.js';
+import { packAll, packMembers, placeMissing, scene, tidyAll, tidyMembers } from './layout.js';
 import { catalogue, commit, commitLayout, commitSettings, discover, fetchGraph, forgetWindow, getSave, idle, loadArrangement, restoreSave, retryUnsaved, step } from './server.js';
-import { fitGroup, fitWindow, refreshHighlight, renderAll, restoreView, sync, targetAgents, visibleArea } from './render.js';
+import { fit, fitGroup, fitWindow, refreshHighlight, renderAll, restoreView, sync, targetAgents, visibleArea } from './render.js';
 import { applyFilter, renderPanels, renderStatus, renderView, refreshTip, closePopover } from './panels.js';
 import { cancelDrag, closeMenu, reconcilePointer, refreshMenu } from './interact.js';
 
@@ -53,6 +53,28 @@ export function rebuild() {
       }
     }
   }
+  const writes = [];
+  if (saveChanged) writes.push(discover(seeds));
+  if (membersTidied) writes.push(commit('Tidy', false));
+  if (Object.keys(patch.windows).length || (patch.groups && Object.keys(patch.groups).length)) writes.push(commitLayout(patch));
+  let autoPacked = false;
+  if (app.ui.autopack && canEdit() && !app.unsaved) {
+    const packPatch = { groups: {}, windows: {} };
+    const pm = packMembers();
+    if (pm && conflicts(scene()).external.size) {
+      const tp = tidyAll();
+      Object.assign(packPatch.groups, tp.groups);
+      Object.assign(packPatch.windows, tp.windows);
+    }
+    const pp = packAll();
+    Object.assign(packPatch.groups, pp.groups);
+    Object.assign(packPatch.windows, pp.windows);
+    const hasLayoutMoves = !!(Object.keys(packPatch.groups).length || Object.keys(packPatch.windows).length);
+    if (pm || hasLayoutMoves) {
+      autoPacked = true;
+      writes.push(commit('Auto-pack', false, { layoutPatch: hasLayoutMoves ? packPatch : null }));
+    }
+  }
   const pin = app.ui.pin;
   if (pin && !targetAgents(pin).length && !(pin.kind === 'window' && app.model.winById.get(pin.id))) {
     app.ui.pin = null;   // not setPin: the new model is not drawn yet
@@ -60,15 +82,14 @@ export function rebuild() {
     flash('The pinned ' + pin.kind + ' is no longer shown');
   }
   renderAll();
+  if (autoPacked) fit(false);
   reconcilePointer();
   refreshTip();
   refreshMenu();
   applyFilter();
   renderPanels();
   window.dispatchEvent(new Event('agents-map-rebuilt'));
-  if (saveChanged) showResult(discover(seeds));
-  if (membersTidied) showResult(commit('Tidy', false));
-  if (Object.keys(patch.windows).length || (patch.groups && Object.keys(patch.groups).length)) showResult(commitLayout(patch));
+  for (const done of writes) showResult(done);
 }
 
 export function expireSnoozes() {
@@ -82,14 +103,18 @@ export function expireSnoozes() {
 }
 
 // The arrangement changed in place (a move, a group, a link setting): redraw cheaply.
-let tidying = false;
+let tidying = false, packing = false;
 export function redraw() {
   if (expireSnoozes()) return;
   sync();
+  let handled = false;
   if (app.tooClose && canEdit() && !app.unsaved && !tidying) {
-    if (doTidy()) return;
+    handled = doTidy();
   }
-  renderPanels();
+  if (app.ui.autopack && canEdit() && !app.unsaved && !dragging && !packing) {
+    if (doPack(true)) handled = true;
+  }
+  if (!handled) renderPanels();
 }
 
 async function showResult(done) {
@@ -337,6 +362,41 @@ export function doTidy() {
   }
 }
 
+export function doPack(auto = false) {
+  if (!canEdit() || packing || (auto && app.unsaved)) return false;
+  packing = true;
+  try {
+    const patch = { groups: {}, windows: {} };
+    const merge = p => {
+      Object.assign(patch.groups, p.groups);
+      Object.assign(patch.windows, p.windows);
+    };
+    let membersMoved = false;
+    if (app.tooClose) {
+      if (tidyMembers()) membersMoved = true;
+      merge(tidyAll());
+    }
+    if (packMembers()) {
+      membersMoved = true;
+      if (conflicts(scene()).external.size) merge(tidyAll());
+    }
+    merge(packAll());
+    const hasLayoutMoves = !!(Object.keys(patch.groups).length || Object.keys(patch.windows).length);
+    if (!membersMoved && !hasLayoutMoves) {
+      if (!auto) fit(true);
+      return false;
+    }
+    const saved = commit(auto ? 'Auto-pack' : 'Pack', false, { layoutPatch: hasLayoutMoves ? patch : null });
+    sync();
+    fit(true);
+    renderPanels();
+    showResult(saved);
+    return true;
+  } finally {
+    packing = false;
+  }
+}
+
 export function setPin(pin) {
   app.ui.pin = pin;
   store('session', 'agents-map.pin.v2', pin);
@@ -390,4 +450,12 @@ export function setCounts(on) { setView('counts', on); }
 export function setWake(on) { setView('wake', on); }
 export function setLive(on) { setView('live', on); }
 export function setRecent(on) { setView('recent', on); }
+export function setAutopack(on) {
+  if (!canEdit()) { renderView(); return; }
+  if (!on) { setView('autopack', false); return; }
+  packing = true;
+  try { setView('autopack', true); }
+  finally { packing = false; }
+  doPack(false);
+}
 export function setDark(on) { setView('theme', on ? 'dark' : 'light'); }

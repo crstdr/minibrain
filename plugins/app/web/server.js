@@ -100,9 +100,11 @@ function captureSave() {
   return app.shared;
 }
 
-export function commit(label, amend, { seeds = {} } = {}) {
+export function commit(label, amend, { seeds = {}, layoutPatch = null } = {}) {
   captureSave();
-  return mutation({ op: 'save', layout_id: currentLayout().id, save: app.shared, label: label.slice(0, 120), amend: !!amend, mode: 'edit', seeds }, label);
+  const body = { op: 'save', layout_id: currentLayout().id, save: app.shared, label: label.slice(0, 120), amend: !!amend, mode: 'edit', seeds };
+  if (layoutPatch) body.layout_patch = layoutPatch;
+  return mutation(body, label);
 }
 
 export function forgetWindow(id, label) {

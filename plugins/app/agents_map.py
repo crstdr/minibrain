@@ -207,7 +207,8 @@ def write_json(path, data):
 
 LAYOUT_ID_RE = re.compile(r"main|l[0-9a-f]{12}")
 CELL_LIMIT = 1_000_000
-SWITCH_DEFAULTS = {"links": True, "counts": False, "wake": False, "recent": True}
+SWITCH_DEFAULTS = {"links": True, "counts": False, "wake": False, "recent": True, "autopack": False}
+REQUIRED_SWITCHES = ("links", "counts", "wake", "recent")
 SETTINGS_DEFAULTS = {"current": "main", "live": True, "theme": None}
 LINK_KINDS = {"agents": ID_RE, "windows": ID_RE, "groups": GROUP_ID_RE}
 
@@ -339,8 +340,10 @@ def _layout_patch(raw, stored=False):
         # Null is the initial value and can also appear in a full Retry snapshot.
         out["viewport"] = None if raw["viewport"] is None else _viewport(raw["viewport"])
     if "switches" in raw:
-        switches = _fields(raw["switches"], SWITCH_DEFAULTS, "switches", SWITCH_DEFAULTS if stored else ())
-        out["switches"] = {key: _bool(value, "switches." + key) for key, value in switches.items()}
+        switches = _fields(raw["switches"], SWITCH_DEFAULTS, "switches", REQUIRED_SWITCHES if stored else ())
+        base = dict(SWITCH_DEFAULTS) if stored else {}
+        base.update({key: _bool(value, "switches." + key) for key, value in switches.items()})
+        out["switches"] = base
     if "links" in raw:
         links = _fields(raw["links"], LINK_KINDS, "links", LINK_KINDS if stored else ())
         choices = ("show", "hide") if stored else ("show", "hide", None)
@@ -430,13 +433,29 @@ def _migrate(raw):
             "layouts": [main], "settings": settings}
 
 
+def _entry_layout(raw):
+    _fields(raw, ("id", "before", "after"), "entry.layout", ("id", "before", "after"))
+    lid = _id(raw["id"], LAYOUT_ID_RE, "entry.layout.id")
+    out = {"id": lid}
+    for side in ("before", "after"):
+        snap = _fields(raw[side], ("groups", "windows"), "entry.layout." + side, ("groups", "windows"))
+        out[side] = {
+            "groups": _positions(snap["groups"], GROUP_ID_RE, "entry.layout." + side + ".groups"),
+            "windows": _positions(snap["windows"], ID_RE, "entry.layout." + side + ".windows"),
+        }
+    return out
+
+
 def _load_v2(raw):
     rev, cursor, entries = _history_parts(raw, 2)
     _fields(raw, ("version", "rev", "cursor", "entries", "layouts", "settings"), "state")
     history = []
     for entry in entries:
-        _fields(entry, ("t", "label", "save"), "entry")
-        history.append(dict(_entry_meta(entry), save=clean_save(entry.get("save"))))
+        _fields(entry, ("t", "label", "save", "layout"), "entry", ("t", "label", "save"))
+        item = dict(_entry_meta(entry), save=clean_save(entry.get("save")))
+        if "layout" in entry:
+            item["layout"] = _entry_layout(entry["layout"])
+        history.append(item)
     layouts, ids = [], set()
     if not isinstance(raw.get("layouts"), list) or not 1 <= len(raw["layouts"]) <= 20:
         raise Invalid("layouts")
@@ -614,8 +633,9 @@ class Store:
     def put(self, data):
         op = data.get("op")
         base_rev = None
+        layout_patch = None
         if op == "save":
-            _fields(data, ("op", "base_rev", "layout_id", "save", "label", "amend", "mode", "seeds"), "save request")
+            _fields(data, ("op", "base_rev", "layout_id", "save", "label", "amend", "mode", "seeds", "layout_patch"), "save request")
             save = clean_save(data.get("save"))
             label = _text(data.get("label"), 120, "label")
             mode = _choice(data.get("mode"), ("edit", "restore"), "mode")
@@ -628,6 +648,18 @@ class Store:
                      for key, val in raw_seeds.items()}
             if (mode == "restore" and any(seeds.values())) or (seeds.get("main_windows") and not amend):
                 raise Invalid("seeds")
+            raw_lp = data.get("layout_patch")
+            if raw_lp is not None:
+                if mode != "edit" or amend:
+                    raise Invalid("layout_patch")
+                _fields(raw_lp, ("groups", "windows"), "layout_patch")
+                lp = {}
+                if "groups" in raw_lp:
+                    lp["groups"] = _positions(raw_lp["groups"], GROUP_ID_RE, "layout_patch.groups")
+                if "windows" in raw_lp:
+                    lp["windows"] = _positions(raw_lp["windows"], ID_RE, "layout_patch.windows")
+                if lp.get("groups") or lp.get("windows"):
+                    layout_patch = lp
         elif op == "forget":
             _fields(data, ("op", "base_rev", "window_id", "label"), "forget request")
             wid = _id(data.get("window_id"), ID_RE, "window id")
@@ -665,8 +697,17 @@ class Store:
                     return ack
                 raise Conflict()
 
+            layout_delta = None
             if op == "save":
                 reconcile(self._save(doc), save, layouts, lid, mode, seeds)
+                if layout_patch:
+                    before_snap = {"groups": deepcopy(layout["groups"]), "windows": deepcopy(layout["windows"])}
+                    if "groups" in layout_patch:
+                        layout["groups"].update(layout_patch["groups"])
+                    if "windows" in layout_patch:
+                        layout["windows"].update(layout_patch["windows"])
+                    after_snap = {"groups": deepcopy(layout["groups"]), "windows": deepcopy(layout["windows"])}
+                    layout_delta = {"id": lid, "before": before_snap, "after": after_snap}
             elif op == "forget":
                 save = deepcopy(self._save(doc)) or clean_save({"grid": GRID})
                 save["windows"].pop(wid, None)
@@ -684,7 +725,10 @@ class Store:
                     entries = list(entries)
                     entries[cursor] = dict(entries[cursor], save=save)
                 else:
-                    entries = (entries[:cursor + 1] + [{"t": int(time.time()), "label": label, "save": save}])[-HISTORY_LIMIT:]
+                    new_entry = {"t": int(time.time()), "label": label, "save": save}
+                    if layout_delta is not None:
+                        new_entry["layout"] = layout_delta
+                    entries = (entries[:cursor + 1] + [new_entry])[-HISTORY_LIMIT:]
                     cursor = len(entries) - 1
                 doc.update(entries=entries, cursor=cursor, rev=doc["rev"] + 1)
             elif op == "layout":
@@ -733,6 +777,16 @@ class Store:
             if hist["cursor"] >= 0 and 0 <= target < len(hist["entries"]):
                 doc = dict(hist, cursor=target, rev=hist["rev"] + 1, layouts=deepcopy(hist["layouts"]))
                 reconcile(self._save(hist), self._save(doc), doc["layouts"], doc["settings"]["current"], "restore", {}, history_step=True)
+                entry = hist["entries"][hist["cursor"]] if offset == -1 else hist["entries"][target]
+                delta = entry.get("layout") if offset in (-1, 1) else None
+                if delta:
+                    target_layout = next((item for item in doc["layouts"] if item["id"] == delta["id"]), None)
+                    if target_layout is not None:
+                        snap = delta["before"] if offset == -1 else delta["after"]
+                        for kind in ("groups", "windows"):
+                            for key, pos in snap[kind].items():
+                                if key in target_layout[kind]:
+                                    target_layout[kind][key] = deepcopy(pos)
                 self._publish(doc)
             return self._state()
 

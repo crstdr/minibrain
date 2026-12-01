@@ -221,6 +221,91 @@ export function tidy(boxes, keepFrame = false) {
   return moved;
 }
 
+// Pulls entities inward toward their area-weighted pixel centroid without creating
+// overlaps. `fixed` is an optional list of immutable obstacle rects {x, y, w, h}.
+// Returns Map id -> {x, y} for boxes that moved.
+export function pack(boxes, { fixed = [] } = {}) {
+  const list = entitiesOf(boxes).map(e => {
+    const cloned = e.map(b => ({ ...b }));
+    const outer = cloned[0].g ? frameRect(cloned) : { x: cloned[0].x, y: cloned[0].y, w: cloned[0].w, h: cloned[0].h };
+    return { id: cloned[0].g || cloned[0].id, boxes: cloned, outer, area: outer.w * CW * outer.h * CH };
+  });
+  if (list.length <= 1) return new Map();
+
+  function centroid() {
+    let sx = 0, sy = 0, sa = 0;
+    for (const e of list) {
+      const r = e.outer;
+      sx += (r.x + r.w / 2) * CW * e.area;
+      sy += (r.y + r.h / 2) * CH * e.area;
+      sa += e.area;
+    }
+    return sa ? [sx / sa, sy / sa] : null;
+  }
+
+  const stepBudget = Math.max(CW, 2 * CH), minCost = Math.min(CW, CH);
+  for (let round = 0; round < 400; round++) {
+    const c = centroid();
+    if (!c) break;
+    const [cx, cy] = c;
+    const dist2 = r => {
+      const dx = (r.x + r.w / 2) * CW - cx, dy = (r.y + r.h / 2) * CH - cy;
+      return dx * dx + dy * dy;
+    };
+    const order = list.map((_, i) => i).sort((a, b) =>
+      dist2(list[a].outer) - dist2(list[b].outer)
+      || list[b].area - list[a].area
+      || (list[a].id < list[b].id ? -1 : list[a].id > list[b].id ? 1 : 0));
+    let movedAny = false;
+    for (const i of order) {
+      const ent = list[i];
+      let budget = stepBudget;
+      while (budget >= minCost) {
+        const r = ent.outer, curD = dist2(r);
+        const sx = Math.sign(cx - (r.x + r.w / 2) * CW);
+        const sy = Math.sign(cy - (r.y + r.h / 2) * CH);
+        const cands = [];
+        if (sx && budget >= CW) {
+          const shifted = { x: r.x + sx, y: r.y, w: r.w, h: r.h };
+          const d = dist2(shifted);
+          if (d < curD) cands.push({ dx: sx, dy: 0, shifted, gain: (curD - d) / CW, cost: CW });
+        }
+        if (sy && budget >= CH) {
+          const shifted = { x: r.x, y: r.y + sy, w: r.w, h: r.h };
+          const d = dist2(shifted);
+          if (d < curD) cands.push({ dx: 0, dy: sy, shifted, gain: (curD - d) / CH, cost: CH });
+        }
+        if (!cands.length) break;
+        if (cands.length === 2 && cands[1].gain > cands[0].gain) cands.reverse();
+        let picked = null;
+        for (const cand of cands) {
+          let free = true;
+          for (let j = 0; j < list.length; j++) if (j !== i && hit(cand.shifted, list[j].outer)) { free = false; break; }
+          if (free) {
+            for (let k = 0; k < fixed.length; k++) if (hit(cand.shifted, fixed[k])) { free = false; break; }
+          }
+          if (free) { picked = cand; break; }
+        }
+        if (!picked) break;
+        ent.outer = picked.shifted;
+        for (const b of ent.boxes) { b.x += picked.dx; b.y += picked.dy; }
+        budget -= picked.cost;
+        movedAny = true;
+      }
+    }
+    if (!movedAny) break;
+  }
+
+  const moved = new Map();
+  for (const e of list) {
+    for (const b of e.boxes) {
+      const orig = boxes.get(b.id);
+      if (b.x !== orig.x || b.y !== orig.y) moved.set(b.id, { x: b.x, y: b.y });
+    }
+  }
+  return moved;
+}
+
 // Packs boxes into rows, in the order given, in a block about 1.6 times as wide as
 // high. Returns Map id -> {x, y} relative to the block's top-left corner.
 export function gather(members) {

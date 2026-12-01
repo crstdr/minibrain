@@ -3,7 +3,7 @@
 // Automatic placement never shifts an established box.
 
 import { app, compose, currentLayout, groupOf, membership, visible } from './state.js';
-import { CW, CH, GAPX, GAPY, bounds, framePixels, gather, nearestFree, settle, tidy } from './grid.js';
+import { CW, CH, GAPX, GAPY, bounds, framePixels, gather, nearestFree, pack, settle, tidy } from './grid.js';
 import { discoveryPoint } from './server.js';
 import { forceLayout } from './forces.js';
 import { sizeBox } from './model.js';
@@ -246,6 +246,28 @@ export function tidyMembers() {
 }
 
 export function tidyAll() { return moveBlocks(tidy(scene())); }
+
+export function packMembers() {
+  const boxes = scene();
+  let changed = false;
+  for (const g of app.arr.groups) {
+    const members = new Map(), fixed = [];
+    for (const id of g.members) {
+      const b = boxes.get(id);
+      if (b) {
+        members.set(id, { ...b, g: null });
+      } else {
+        const p = entry(id), w = app.model.allWinById.get(id);
+        if (p && w) fixed.push({ x: p.x, y: p.y, w: w.wc, h: w.hc });
+      }
+    }
+    if (members.size < 2) continue;
+    if (applyPositions(pack(members, { fixed }))) changed = true;
+  }
+  return changed;
+}
+
+export function packAll() { return moveBlocks(pack(scene())); }
 
 // Drops one box, or the open members of one group shifted together, at the free spot
 // nearest to the wanted cells. `wanted` maps window id -> {x, y}. Returns the final
