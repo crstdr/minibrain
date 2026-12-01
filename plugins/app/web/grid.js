@@ -221,16 +221,75 @@ export function tidy(boxes, keepFrame = false) {
   return moved;
 }
 
-// Pulls entities inward toward their area-weighted pixel centroid without creating
-// overlaps. `fixed` is an optional list of immutable obstacle rects {x, y, w, h}.
+// Compacts toward the pixel centroid or the original top-left corner without
+// introducing overlaps. `fixed` contains immutable obstacle rects {x, y, w, h}.
 // Returns Map id -> {x, y} for boxes that moved.
-export function pack(boxes, { fixed = [] } = {}) {
+export function pack(boxes, { fixed = [], anchor = 'center' } = {}) {
   const list = entitiesOf(boxes).map(e => {
     const cloned = e.map(b => ({ ...b }));
     const outer = cloned[0].g ? frameRect(cloned) : { x: cloned[0].x, y: cloned[0].y, w: cloned[0].w, h: cloned[0].h };
     return { id: cloned[0].g || cloned[0].id, boxes: cloned, outer, area: outer.w * CW * outer.h * CH };
   });
   if (list.length <= 1) return new Map();
+
+  const free = (i, rect) => list.every((e, j) => j === i || !hit(rect, e.outer)) && fixed.every(o => !hit(rect, o));
+  const shift = (ent, rect) => {
+    const dx = rect.x - ent.outer.x, dy = rect.y - ent.outer.y;
+    ent.outer = rect;
+    for (const b of ent.boxes) { b.x += dx; b.y += dy; }
+  };
+  const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const indices = list.map((_, i) => i).sort((a, b) => byId(list[a], list[b]));
+
+  if (anchor === 'top-left') {
+    const { x0: ax, y0: ay } = bounds(list.map(e => e.outer));
+    for (let pass = 0; pass < 12; pass++) {
+      const order = indices.slice().sort((a, b) => list[a].outer.y - list[b].outer.y
+        || list[a].outer.x - list[b].outer.x || byId(list[a], list[b]));
+      let movedAny = false;
+      for (const i of order) {
+        const ent = list[i];
+        let steps = 0;
+        while (steps < 500) {
+          const before = steps;
+          for (const coord of ['y', 'x']) {
+            const min = coord === 'y' ? ay : ax;
+            while (steps < 500 && ent.outer[coord] > min) {
+              const cand = { ...ent.outer, [coord]: ent.outer[coord] - 1 };
+              if (!free(i, cand)) break;
+              shift(ent, cand);
+              steps++;
+            }
+          }
+          if (steps === before) break;
+        }
+        if (steps) movedAny = true;
+      }
+      if (!movedAny) break;
+    }
+    // Do not publish a partial result if a safety cap interrupted compaction.
+    if (list.some(({outer}, i) => (outer.y > ay && free(i, { ...outer, y: outer.y - 1 }))
+      || (outer.x > ax && free(i, { ...outer, x: outer.x - 1 })))) return new Map();
+  } else {
+    // Reverting a coordinate can open a path that was blocked during the balloon pass.
+    // Finish packing those paths now, rather than moving more on the next call.
+    const seen = new Map();
+    const positionKey = () => JSON.stringify(indices.map(i => [list[i].outer.x, list[i].outer.y]));
+    for (let round = 0; ; round++) {
+      const key = positionKey();
+      if (seen.has(key)) {
+        // If two or more layouts repeat, keep one deterministic representative.
+        const cycle = [...seen.keys()].slice(seen.get(key).index).sort();
+        seen.get(cycle[0]).rects.forEach((rect, i) => shift(list[i], rect));
+        break;
+      }
+      // Keep the original scene if no stable result fits the synchronous budget.
+      if (round === 400) return new Map();
+      seen.set(key, { index: seen.size, rects: list.map(e => e.outer) });
+      packCenter();
+      if (positionKey() === key) break;
+    }
+  }
 
   function centroid() {
     let sx = 0, sy = 0, sa = 0;
@@ -243,57 +302,83 @@ export function pack(boxes, { fixed = [] } = {}) {
     return sa ? [sx / sa, sy / sa] : null;
   }
 
-  const stepBudget = Math.max(CW, 2 * CH), minCost = Math.min(CW, CH);
-  for (let round = 0; round < 400; round++) {
-    const c = centroid();
-    if (!c) break;
-    const [cx, cy] = c;
-    const dist2 = r => {
-      const dx = (r.x + r.w / 2) * CW - cx, dy = (r.y + r.h / 2) * CH - cy;
-      return dx * dx + dy * dy;
-    };
-    const order = list.map((_, i) => i).sort((a, b) =>
-      dist2(list[a].outer) - dist2(list[b].outer)
-      || list[b].area - list[a].area
-      || (list[a].id < list[b].id ? -1 : list[a].id > list[b].id ? 1 : 0));
-    let movedAny = false;
-    for (const i of order) {
-      const ent = list[i];
-      let budget = stepBudget;
-      while (budget >= minCost) {
-        const r = ent.outer, curD = dist2(r);
-        const sx = Math.sign(cx - (r.x + r.w / 2) * CW);
-        const sy = Math.sign(cy - (r.y + r.h / 2) * CH);
-        const cands = [];
-        if (sx && budget >= CW) {
-          const shifted = { x: r.x + sx, y: r.y, w: r.w, h: r.h };
-          const d = dist2(shifted);
-          if (d < curD) cands.push({ dx: sx, dy: 0, shifted, gain: (curD - d) / CW, cost: CW });
-        }
-        if (sy && budget >= CH) {
-          const shifted = { x: r.x, y: r.y + sy, w: r.w, h: r.h };
-          const d = dist2(shifted);
-          if (d < curD) cands.push({ dx: 0, dy: sy, shifted, gain: (curD - d) / CH, cost: CH });
-        }
-        if (!cands.length) break;
-        if (cands.length === 2 && cands[1].gain > cands[0].gain) cands.reverse();
-        let picked = null;
-        for (const cand of cands) {
-          let free = true;
-          for (let j = 0; j < list.length; j++) if (j !== i && hit(cand.shifted, list[j].outer)) { free = false; break; }
-          if (free) {
-            for (let k = 0; k < fixed.length; k++) if (hit(cand.shifted, fixed[k])) { free = false; break; }
-          }
-          if (free) { picked = cand; break; }
-        }
-        if (!picked) break;
-        ent.outer = picked.shifted;
-        for (const b of ent.boxes) { b.x += picked.dx; b.y += picked.dy; }
-        budget -= picked.cost;
-        movedAny = true;
-      }
+  function packCenter() {
+    const original = list.map(({outer}) => outer);
+    balloon();
+    const touches = (a, b) => (
+      (a.x + a.w === b.x || b.x + b.w === a.x) && a.y < b.y + b.h && b.y < a.y + a.h
+      || (a.y + a.h === b.y || b.y + b.h === a.y) && a.x < b.x + b.w && b.x < a.x + a.w
+    );
+    const touchesAny = (i, rect) => list.some((e, j) => j !== i && touches(rect, e.outer)) || fixed.some(o => touches(rect, o));
+    function envelope(overrideIdx = -1, overrideRect = null) {
+      const b = bounds(list.map((e, j) => j === overrideIdx ? overrideRect : e.outer));
+      return { w: b.x1 - b.x0, h: b.y1 - b.y0 };
     }
-    if (!movedAny) break;
+    for (let pass = 0; pass < 10; pass++) {
+      let reverted = false;
+      for (const i of indices) {
+        const ent = list[i];
+        for (const coord of ['x', 'y']) {
+          if (ent.outer[coord] === original[i][coord]) continue;
+          const cand = { ...ent.outer, [coord]: original[i][coord] };
+          const size = coord === 'x' ? 'w' : 'h';
+          if (free(i, cand) && envelope(i, cand)[size] <= envelope()[size] && touchesAny(i, cand)) {
+            shift(ent, cand);
+            reverted = true;
+          }
+        }
+      }
+      if (!reverted) break;
+    }
+  }
+
+  function balloon() {
+    const stepBudget = Math.max(CW, 2 * CH), minCost = Math.min(CW, CH);
+    for (let round = 0; round < 400; round++) {
+      const c = centroid();
+      if (!c) break;
+      const [cx, cy] = c;
+      const dist2 = r => {
+        const dx = (r.x + r.w / 2) * CW - cx, dy = (r.y + r.h / 2) * CH - cy;
+        return dx * dx + dy * dy;
+      };
+      const order = indices.slice().sort((a, b) =>
+        dist2(list[a].outer) - dist2(list[b].outer)
+        || list[b].area - list[a].area
+        || byId(list[a], list[b]));
+      let movedAny = false;
+      for (const i of order) {
+        const ent = list[i];
+        let budget = stepBudget;
+        while (budget >= minCost) {
+          const r = ent.outer, curD = dist2(r);
+          const sx = Math.sign(cx - (r.x + r.w / 2) * CW);
+          const sy = Math.sign(cy - (r.y + r.h / 2) * CH);
+          const cands = [];
+          if (sx && budget >= CW) {
+            const shifted = { x: r.x + sx, y: r.y, w: r.w, h: r.h };
+            const d = dist2(shifted);
+            if (d < curD) cands.push({ shifted, gain: (curD - d) / CW, cost: CW });
+          }
+          if (sy && budget >= CH) {
+            const shifted = { x: r.x, y: r.y + sy, w: r.w, h: r.h };
+            const d = dist2(shifted);
+            if (d < curD) cands.push({ shifted, gain: (curD - d) / CH, cost: CH });
+          }
+          if (!cands.length) break;
+          if (cands.length === 2 && cands[1].gain > cands[0].gain) cands.reverse();
+          let picked = null;
+          for (const cand of cands) {
+            if (free(i, cand.shifted)) { picked = cand; break; }
+          }
+          if (!picked) break;
+          shift(ent, picked.shifted);
+          budget -= picked.cost;
+          movedAny = true;
+        }
+      }
+      if (!movedAny) break;
+    }
   }
 
   const moved = new Map();

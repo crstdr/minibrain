@@ -262,7 +262,7 @@ export function packMembers() {
       }
     }
     if (members.size < 2) continue;
-    if (applyPositions(pack(members, { fixed }))) changed = true;
+    if (applyPositions(pack(members, { fixed, anchor: 'top-left' }))) changed = true;
   }
   return changed;
 }

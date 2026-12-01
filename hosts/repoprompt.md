@@ -11,7 +11,7 @@ Add this block to `AGENTS.md`, after the XML blocks at the top, when the brain i
 - REVIEW — Use Review for post-implementation code review when warranted; it complements, not replaces, tests.
 - CONTEXT — Use Context Builder independently when context discovery and curation warrant the overhead. Omitted response type or `clarify` prepares context only; `question`, `plan` and `review` also consult Oracles and follow ORACLES.
 - CAPACITY — Compaction: `self_compact`. Above 40% context load, consider compaction at a useful boundary. Follow agreed user preferences and delegation; otherwise ask first.
-- MAP — The minibrain app shows the user their agents' tasks and priorities. For its address, adding it as a browser app or raising a task, read `~/Library/Application Support/minibrain/INSTALL.md`; absent means not installed.
+- MAP — The optional minibrain app shows the user their agents' tasks, alerts and notifications. Read `~/Library/Application Support/minibrain/INSTALL.md` for the address and browser install instructions; absent means not installed. Follow `TASKS.md` in the installed app folder to raise items and verify their routes without opening the app.
 
 Overseer role only:
 - HOME — Keep coordination memory separate from lanes' working files. Oversight links grant no file-edit authority.

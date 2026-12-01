@@ -22,8 +22,8 @@ A task is a record in a `collection.<name>/` folder in your own brain. Write onl
 - Attention: open, and `awaiting-user` or past `due`.
 - Blocked: `blocked`, or a `needs` target not `done`.
 
-Agents Map lists tasks needing Attention first, then other open tasks. Roadmap graphs collections whose tasks use `needs` or `serves`.
-`collection.awaiting-acknowledgment/` appears as acknowledgments, apart from tasks; `done` closes one.
+Agents Map lists tasks needing Attention (alerts) first, then other open tasks. Roadmap graphs collections whose tasks use `needs` or `serves`.
+`collection.awaiting-acknowledgment/` appears as notifications (acknowledgments), apart from tasks; `done` closes one.
 
 ## Register a collection
 
@@ -36,7 +36,7 @@ Only with the user's approval, add it to `collections.json` (path in `INSTALL.md
 ```
 
 `id` is a unique slug, not `default`; `title`, `lane` and `lane-link` are optional.
-After editing, run `python3 -B "<app folder>/agents_map.py" --check-collections` (passing any `--state-dir`, `--collections` or `--app-support` from `INSTALL.md`) and report each collection's assigned target (card/session or top-bar Attention).
+After editing, or anytime you need to verify that your own collection is registered and routing to your card without opening the app, run `python3 -B "<app folder>/agents_map.py" --check-collections` (passing any `--state-dir`, `--collections` or `--app-support` from `INSTALL.md`) and report each collection's assigned target (card/session or top-bar Attention).
 
 ## Check
 

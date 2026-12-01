@@ -9,7 +9,7 @@ import { HUES, fillId, groupHue, scheme, theme } from './colors.js';
 import { CW, CH, framePixels } from './grid.js';
 import { addToGroup, applyPositions, createGroup, landing, openMembers, removeFromGroup, setCols, setStandalone, translateGroup, ungroup } from './layout.js';
 import { applyView, fitGroup, frames, linksOf, linksSetting, placeFrame, placeLinks, placeWin, sync, zoomAt } from './render.js';
-import { canEdit, changed, flash, layoutChanged, persistViewport, removeWindow, setBoxHidden, setLinkOverride, setDragging, setHover, setPin, togglePin } from './actions.js';
+import { canEdit, changed, doPack, flash, layoutChanged, persistViewport, removeWindow, setBoxHidden, setLinkOverride, setDragging, setHover, setPin, togglePin } from './actions.js';
 import { closePopover, dismissTipOutside, syncTableSelection, toggleTip } from './panels.js';
 import { isDrawerOpen, openRoadmapDrawer, syncDrawerWithAgent } from './drawer.js';
 
@@ -85,6 +85,7 @@ function endDrag(d, apply) {
   } else sync();
   if (apply && d.moved && !cells) flash('No free spot there');
   setDragging(false);
+  if (cells && (dx || dy) && app.ui.autopack) doPack(true);
 }
 
 stage.addEventListener('pointerdown', function (e) {

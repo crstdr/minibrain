@@ -57,7 +57,6 @@ export function rebuild() {
   if (saveChanged) writes.push(discover(seeds));
   if (membersTidied) writes.push(commit('Tidy', false));
   if (Object.keys(patch.windows).length || (patch.groups && Object.keys(patch.groups).length)) writes.push(commitLayout(patch));
-  let autoPacked = false;
   if (app.ui.autopack && canEdit() && !app.unsaved) {
     const packPatch = { groups: {}, windows: {} };
     const pm = packMembers();
@@ -71,7 +70,6 @@ export function rebuild() {
     Object.assign(packPatch.windows, pp.windows);
     const hasLayoutMoves = !!(Object.keys(packPatch.groups).length || Object.keys(packPatch.windows).length);
     if (pm || hasLayoutMoves) {
-      autoPacked = true;
       writes.push(commit('Auto-pack', false, { layoutPatch: hasLayoutMoves ? packPatch : null }));
     }
   }
@@ -82,7 +80,6 @@ export function rebuild() {
     flash('The pinned ' + pin.kind + ' is no longer shown');
   }
   renderAll();
-  if (autoPacked) fit(false);
   reconcilePointer();
   refreshTip();
   refreshMenu();
@@ -388,7 +385,7 @@ export function doPack(auto = false) {
     }
     const saved = commit(auto ? 'Auto-pack' : 'Pack', false, { layoutPatch: hasLayoutMoves ? patch : null });
     sync();
-    fit(true);
+    if (!auto) fit(true);
     renderPanels();
     showResult(saved);
     return true;
@@ -456,6 +453,6 @@ export function setAutopack(on) {
   packing = true;
   try { setView('autopack', true); }
   finally { packing = false; }
-  doPack(false);
+  doPack(true);
 }
 export function setDark(on) { setView('theme', on ? 'dark' : 'light'); }
