@@ -243,6 +243,100 @@ def _clean_text(value, limit):
     return value[:limit] if value else ""
 
 
+_POSIX_SEGMENT = r"[^/\s<>\"'`()\[\]{},;]+"
+_ABS_PATH = re.compile(
+    rf"(?:file://\S+|~/\S+|[a-z]:[\\/]\S+|\\\\[^\s\\]+\\\S+|/{_POSIX_SEGMENT}/{_POSIX_SEGMENT})",
+    re.IGNORECASE,
+)
+_PATH_TOKEN = re.compile(r"[^\s<>\"'`]+")
+_PATH_BOUNDARY = re.compile(r"^|(?<=[(\[{=:])")
+_URL_DATA_BOUNDARY = re.compile(r"^|(?<=[(\[{=:&?#\s])")
+_URL_FILESYSTEM_ROOT = re.compile(r"^/(?:Users|home|private|tmp|var|Volumes|opt|etc|Library|proc|sys)/", re.IGNORECASE)
+_URL_PATH_MARKER = re.compile(r"file://|~/|(?<![a-z0-9])[a-z]:[/\\]|\\", re.IGNORECASE)
+
+
+def _decoded_forms(value, passes=2):
+    yield value
+    for _ in range(passes):
+        decoded = urllib.parse.unquote(value)
+        if decoded == value:
+            break
+        yield decoded
+        value = decoded
+
+
+def _has_host_path(url):
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    home = re.compile(re.escape(str(Path.home())) + r"(?=$|[/\\?&#\s])")
+    for path in _decoded_forms(parts.path):
+        if home.search(path) or _URL_PATH_MARKER.search(path) or _URL_FILESYSTEM_ROOT.match(path):
+            return True
+    data = [(parts.query, 2), (parts.fragment, 2)]
+    data.extend((param, 2) for param in parts.path.split(";")[1:])
+
+    def contains_path(text):
+        return any(_ABS_PATH.match(text, boundary.start()) or home.match(text, boundary.start())
+                   for boundary in _URL_DATA_BOUNDARY.finditer(text))
+
+    # A slash encoded inside a URL segment can carry an entire filesystem path.
+    for segment in parts.path.split("/"):
+        for decoded in _decoded_forms(segment):
+            if decoded != segment and "/" in decoded:
+                if contains_path(decoded) or _ABS_PATH.match("/" + decoded.lstrip("/")):
+                    return True
+    for key, value in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+        data.extend(((key, 1), (value, 1)))
+    for field, passes in data:
+        for text in _decoded_forms(field, passes):
+            if contains_path(text):
+                return True
+    return False
+
+
+def _redact_host_paths(value):
+    home = re.compile(re.escape(str(Path.home())) + r"(?=$|[/\\])")
+
+    def redact(match):
+        token = match.group()
+        suffix = re.search(r"[)\]},;.!?]+$", token)
+        end = suffix.start() if suffix else len(token)
+        for boundary in _PATH_BOUNDARY.finditer(token, 0, end):
+            start = boundary.start()
+            for text in _decoded_forms(token[start:end]):
+                if text.startswith(("http://", "https://")):
+                    if not _has_host_path(text):
+                        return token
+                elif not (_ABS_PATH.match(text) or home.match(text)):
+                    continue
+                return token[:start] + "[path]" + token[end:]
+        return token
+
+    return _PATH_TOKEN.sub(redact, value)
+
+
+def _https_url(value):
+    value = (value or "").strip()
+    if not value.startswith("https://"):
+        return ""
+    url = value.split(maxsplit=1)[0]
+    if len(url) > 2048 or "\\" in url or any(
+        ch.isspace() or ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in url
+    ):
+        return ""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port
+        if (parts.scheme != "https" or not parts.hostname or parts.username is not None
+                or parts.password is not None or "@" in parts.netloc or _has_host_path(url)):
+            return ""
+    except ValueError:
+        return ""
+    return url
+
+
 def _build_item(label, title, headers, fields, body, cname, archived=False):
     state_raw = fields.get("state", "").strip()
     state, state_detail = parse_state(state_raw)
@@ -263,6 +357,8 @@ def _build_item(label, title, headers, fields, body, cname, archived=False):
         "kind": fields.get("kind", "").strip(),
         "tags": fields.get("tags", "").strip(),
         "source": fields.get("source", "").strip(),
+        "summary": fields.get("summary", "").strip(),
+        "next": fields.get("next", "").strip(),
         "headers": generic,
         "_needs_local": needs_local,
         "_needs_ext": needs_ext,
@@ -726,7 +822,13 @@ def _summarize_loaded(entry, items, archived, incomplete, agents, now=None, allo
             "agent": agent_id,
         })
         if is_ack:
-            out[-1]["content_hash"] = it["content_hash"]
+            out[-1].update({
+                "content_hash": it["content_hash"],
+                "summary": _clean_text(_redact_host_paths(it["summary"]), 2000),
+                "next": _clean_text(_redact_host_paths(it["next"]), 1000),
+                "record_source": _clean_text(_redact_host_paths(it["source"]), 500),
+                "source_url": _https_url(it["source"]),
+            })
     block = {
         "id": entry["id"],
         "title": entry["title"],

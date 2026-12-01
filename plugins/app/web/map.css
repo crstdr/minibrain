@@ -421,9 +421,37 @@ body.dragging .agent { pointer-events: none; }
 .st-dot.st-blocked { background: var(--critical); }
 .st-dot.st-neutral { background: var(--muted); opacity: 0.55; }
 #tip .t-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#tip .t-item.ack .t-body { flex: 1; }
 #tip .t-reason { color: var(--ink); font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
 #tip .t-meta { color: var(--muted); font-size: 11px; }
 .snoozed .t-reason, #tip .snoozed .t-kind, #popover .snoozed .p-name { color: var(--muted); }
+#popover button.ack-toggle, #tip button.ack-toggle {
+  display: flex; align-items: flex-start; gap: 6px; width: 100%;
+  padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--ink); cursor: pointer; text-align: left; white-space: normal; overflow-wrap: anywhere;
+}
+.ack-chevron {
+  flex: none; width: 5px; height: 5px; margin: 5px 2px 0;
+  border: solid var(--muted); border-width: 0 1px 1px 0; transform: rotate(-45deg);
+}
+.ack-toggle:hover .ack-chevron { border-color: var(--ink); }
+.ack-toggle:hover > span:last-child { text-decoration: underline; }
+.ack-toggle:focus-visible, .ack-link:focus-visible {
+  outline: 2px solid var(--cli-codex); outline-offset: 2px;
+}
+.ack-toggle[aria-expanded="true"] .ack-chevron { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .ack-chevron { transition: transform 120ms ease; }
+}
+.ack-detail {
+  user-select: text; overflow-wrap: anywhere; color: var(--ink-2);
+  margin-block: 5px; padding-block-start: 5px; border-top: 1px solid var(--border);
+  font-size: 11.5px; line-height: 1.45;
+}
+.ack-detail p { margin: 0; }
+.ack-detail p + p, .ack-summary + .ack-link { margin-block-start: 4px; }
+.ack-summary + .ack-link { display: inline-block; }
+.ack-link { color: var(--cli-codex); text-decoration: underline; }
 .item-controls { display: flex; flex-wrap: wrap; gap: 2px 5px; margin-top: 2px; font-size: 11px; }
 .item-controls button, .item-controls a {
   padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px;

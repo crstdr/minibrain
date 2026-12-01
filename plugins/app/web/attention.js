@@ -13,6 +13,17 @@ const SNOOZE = 'agents-map.snooze.v1';
 const ACK_SEEN_KEY = 'agents-map.ack-seen.v1';
 const snoozeKeys = new WeakMap();
 const ackKeys = new WeakMap();
+
+function validHttpsUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.startsWith('https://') ||
+      rawUrl.length > 2048 || /[\s\x00-\x1f\x7f-\x9f\\]/.test(rawUrl)) return '';
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === 'https:' && url.hostname && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
 export const GLOW_PERIOD = 600;    // ms, one dash-and-gap step of the outline (matches map.css)
 
 function load(key = KEY) {
@@ -103,8 +114,9 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
       col.items.forEach(function (raw) {
         const ak = ackKey(col.id, raw.id, raw.title, raw.state_raw);
         liveAck.add(ak);
+        const { summary, next, record_source, source_url, ...item } = raw;
         const it = {
-          ...raw,
+          ...item,
           source: col.id,
           sourceTitle: obscure ? 'Collection' : (raw.source_title || col.title || col.id),
           title: obscure ? '•••' : raw.title,
@@ -112,6 +124,10 @@ export function applyCollections(collections, agents, allById, drawnById, obscur
           lane: obscure && raw.lane ? 'Agent' : (raw.lane || ''),
           kind: obscure && raw.kind ? '•••' : (raw.kind || ''),
           role: 'acknowledgment',
+          summary: obscure ? '' : (summary || ''),
+          next: obscure ? '' : (next || ''),
+          recordSource: obscure ? '' : (record_source || ''),
+          sourceUrl: obscure ? '' : validHttpsUrl(source_url),
           ackSeen: ackSeenMap[ak] === true,
         };
         ackKeys.set(it, ak);
