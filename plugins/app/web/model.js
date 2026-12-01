@@ -7,11 +7,13 @@ import { clamp } from './util.js';
 import { applyCollections } from './attention.js';
 
 const CLI = {
-  codexExec: ['Codex', 'CX'], claudeCode: ['Claude Code', 'CC'], openCode: ['OpenCode', 'OC'],
-  cursor: ['Cursor', 'CU'], grokBuild: ['Grok Build', 'GB'], antigravity: ['Antigravity', 'AG'],
+  codexExec: ['Codex', 'CX'], claudeCode: ['Claude Code', 'CC'], antigravity: ['Antigravity', 'AG'],
+  openCode: ['OpenCode', 'OC'], cursor: ['Cursor', 'CU'], grokBuild: ['Grok Build', 'GB'],
   devin: ['Devin', 'DV'], claudeCodeGLM: ['Claude Code (GLM)', 'GL'], kimiCode: ['Kimi Code', 'KM'],
   customClaudeCompatible: ['Custom (Claude-compatible)', 'CM']
 };
+
+export const cliOrder = new Map(Object.keys(CLI).map((cli, i) => [cli, i]));
 
 let measure = null;
 function titleWidth(text) {

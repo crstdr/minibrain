@@ -39,6 +39,8 @@ function adopt(state) {
   generation++;
 }
 
+export function ackItems(items, undo = false) { return api('POST', '/api/ack', {items, undo}); }
+
 export function fetchGraph(recent) { return api('GET', '/api/graph' + (recent ? '?recent=1' : '')); }
 
 function enqueue(run) {

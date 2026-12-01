@@ -18,6 +18,7 @@ Usage:
 """
 import argparse
 import datetime
+import hashlib
 import difflib
 import json
 import os
@@ -404,7 +405,9 @@ def _load_all(collection_dir, warn_external=True):
                 problems.append("%s: skipped non-regular file" % path.name)
                 incomplete = True
                 continue
-            title, headers, fields, body, seen_keys, parse_errors = _parse_record(path.read_text(encoding="utf-8"))
+            raw_text = path.read_bytes().decode("utf-8")
+            normalized = raw_text.replace("\r\n", "\n")
+            title, headers, fields, body, seen_keys, parse_errors = _parse_record(normalized.replace("\r", "\n"))
         except (OSError, UnicodeError) as error:
             problems.append("%s: unreadable (%s)" % (path.name, type(error).__name__))
             incomplete = True
@@ -415,6 +418,7 @@ def _load_all(collection_dir, warn_external=True):
         if label in archived:
             problems.append("%s: archived ID reused by an active record" % label)
         items[label] = _build_item(label, title, headers, fields, body, cname, archived=False)
+        items[label]["content_hash"] = hashlib.sha256(normalized.strip().encode("utf-8")).hexdigest()
         seen_keys_by_id[label] = seen_keys
 
     # Resolve archived internal needs/serves so multi-hop archived chains work cleanly.
@@ -721,6 +725,8 @@ def _summarize_loaded(entry, items, archived, incomplete, agents, now=None, allo
             "kind": it["kind"],
             "agent": agent_id,
         })
+        if is_ack:
+            out[-1]["content_hash"] = it["content_hash"]
     block = {
         "id": entry["id"],
         "title": entry["title"],

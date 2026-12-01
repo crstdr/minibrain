@@ -29,6 +29,7 @@
     <button id="btn-table" type="button" aria-pressed="false" title="T">Table</button>
     <button id="btn-fit" type="button" title="F">Fit</button>
     <button id="btn-pack" type="button" title="P">Pack</button>
+    <button id="btn-edit-links" type="button" aria-pressed="false" hidden>Links</button>
     <span id="age"></span>
   </div>
   <div id="bar-alerts">
@@ -50,6 +51,8 @@
         <marker id="arr-c1" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="arr-c1" d="M0,0.9 L7.6,4 L0,7.1 Z"/></marker>
         <marker id="arr-c2" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="arr-c2" d="M0,0.9 L7.6,4 L0,7.1 Z"/></marker>
         <marker id="arr-c3" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="arr-c3" d="M0,0.9 L7.6,4 L0,7.1 Z"/></marker>
+        <marker id="arr-add" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="arr-add" d="M0,0.9 L7.6,4 L0,7.1 Z"/></marker>
+        <marker id="arr-del" viewBox="0 0 8 8" refX="7.2" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="arr-del" d="M0,0.9 L7.6,4 L0,7.1 Z"/></marker>
       </defs>
       <g id="edge-g"></g>
     </svg>
@@ -60,6 +63,12 @@
     <div id="index-head"><b>Map</b><button id="btn-group-prefix" class="tool" type="button" hidden>Group by name</button><button id="index-toggle" type="button" aria-expanded="true" title="Collapse or expand this list">&#9666;</button></div>
     <div id="index-body"></div>
   </nav>
+  <div id="link-edit-bar" class="card" role="group" aria-label="Edit links" hidden>
+    <span id="link-edit-state" aria-live="polite"></span>
+    <a id="btn-apply-links" class="pill" aria-disabled="true">Apply in RepoPrompt</a>
+    <button id="btn-clear-links" type="button" hidden>Clear</button>
+    <button id="btn-done-links" type="button">Done</button>
+  </div>
   <div id="view">
     <div id="view-panel" class="card" role="group" aria-label="View" hidden>
       <label><input type="checkbox" id="opt-links"> All links <kbd>L</kbd></label>
@@ -84,10 +93,8 @@
 </div>
 <footer id="legend">
 <div id="lg-items">
-  <span class="item"><span class="sw codex"></span>Codex (CX)</span>
-  <span class="item"><span class="sw claude"></span>Claude Code (CC)</span>
-  <span class="item"><span class="sw other"></span>other CLI, named by its letters</span>
-  <span class="sep"></span>
+  <span id="lg-clis"></span>
+  <span class="sep" id="lg-clis-sep" hidden></span>
   <span class="item"><span class="ringk"></span>ring = context used</span>
   <span class="item"><span class="ringk warn"></span><span id="lg-warn"></span></span>
   <span class="item"><span class="ringk crit"></span><span id="lg-crit"></span></span>

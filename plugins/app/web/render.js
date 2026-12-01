@@ -1,4 +1,6 @@
 import { canEdit, persistViewport } from './actions.js';
+import { isDemo, oversightLink, pairKey } from './oversight.js';
+export { oversightLink } from './oversight.js';
 // Everything drawn on the map: boxes, chips, group frames, links, the view transform
 // and the highlight. The only module that creates map DOM.
 
@@ -162,7 +164,7 @@ function hostIcon(kind) {
 }
 
 export function workspaceLink(ws, tab, session) {
-  if (app.graph?.demo) return null;
+  if (isDemo()) return null;
   const params = new URLSearchParams({workspace_id: ws});
   if (tab) {
     params.set('tab_id', tab);
@@ -307,6 +309,43 @@ export function sync() {
   $('index').classList.toggle('nocounts', !app.ui.counts);
   place();
   refreshHighlight();
+  renderLinkEdit();
+}
+
+let previews = [];
+
+export function renderLinkEdit() {
+  const demo = isDemo(), edit = demo ? null : app.ui.linkEdit;
+  const button = $('btn-edit-links'), apply = $('btn-apply-links');
+  const observer = app.model.byId.get(edit?.observerId);
+  const ops = edit ? [...edit.ops.values()] : [];
+  const href = oversightLink(ops);
+  button.hidden = !!demo;
+  button.setAttribute('aria-pressed', String(!!edit));
+  $('link-edit-bar').hidden = !edit;
+  $('btn-clear-links').hidden = !ops.length;
+  if (href) apply.setAttribute('href', href);
+  else apply.removeAttribute('href');
+  apply.setAttribute('aria-disabled', String(!href));
+  const adds = ops.filter(o => o.action === 'link').length, dels = ops.length - adds;
+  const counts = [adds && plural(adds, 'link', 'links'), dels && plural(dels, 'unlink', 'unlinks')].filter(Boolean);
+  $('link-edit-state').textContent = edit ? (observer?.name || 'No observer') + ' · ' + (counts.join(', ') || '0 changes') : '';
+  app.model.agents.forEach(a => a.el.classList.toggle('link-src', a === observer));
+  app.model.links.forEach(l => {
+    l.path.classList.toggle('link-out', l.src === observer);
+    l.path.classList.toggle('staged-del', edit?.ops.get(pairKey(l.src.id, l.dst.id))?.action === 'unlink');
+  });
+  previews.forEach(l => l.path.remove());
+  const agents = adds ? new Map(app.model.agents.map(a => [a.id.toUpperCase(), a])) : new Map();
+  previews = ops.flatMap(o => {
+    if (o.action !== 'link') return [];
+    const src = agents.get(o.observer), dst = agents.get(o.target);
+    if (!src || !dst) return [];
+    const path = svg('path', { class: 'edge staged-add' });
+    edgeG.appendChild(path);
+    return [{ src, dst, path }];
+  });
+  placeLinks(previews);
 }
 
 /* ---------- geometry ---------- */
@@ -352,6 +391,8 @@ export function place() {
 export function linksOf(wins) {
   const seen = new Set();
   wins.forEach(function (w) { w.agents.forEach(function (a) { a.out.forEach(function (l) { seen.add(l); }); a.inn.forEach(function (l) { seen.add(l); }); }); });
+  const moved = new Set(wins);
+  previews.forEach(l => { if (moved.has(l.src.win) || moved.has(l.dst.win)) seen.add(l); });
   return Array.from(seen);
 }
 

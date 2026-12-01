@@ -1,12 +1,13 @@
 // What the map can do, as functions the input handlers call: refresh, record a
 // change, undo, tidy, pin. Each keeps the drawing, the panels and the server in step.
 
+import { reconcileLinkEdit } from './oversight.js';
 import { app, currentLayout, membership } from './state.js';
 import { store } from './util.js';
 import { buildModel, heatOf, linkActivity } from './model.js';
 import { conflicts } from './grid.js';
 import { packAll, packMembers, placeMissing, scene, tidyAll, tidyMembers } from './layout.js';
-import { catalogue, commit, commitLayout, commitSettings, discover, fetchGraph, forgetWindow, getSave, idle, loadArrangement, restoreSave, retryUnsaved, step } from './server.js';
+import { ackItems, catalogue, commit, commitLayout, commitSettings, discover, fetchGraph, forgetWindow, getSave, idle, loadArrangement, restoreSave, retryUnsaved, step } from './server.js';
 import { fit, fitGroup, fitWindow, refreshHighlight, renderAll, restoreView, sync, targetAgents, visibleArea } from './render.js';
 import { applyFilter, renderPanels, renderStatus, renderView, refreshTip, closePopover } from './panels.js';
 import { cancelDrag, closeMenu, reconcilePointer, refreshMenu } from './interact.js';
@@ -22,11 +23,36 @@ export function setDragging(on) {
 }
 
 let flashTimer = 0;
-export function flash(text) {
-  app.flash = text;
+export function flash(text, action = null) {
+  app.flash = {text, action};
   clearTimeout(flashTimer);
   flashTimer = setTimeout(function () { app.flash = null; renderStatus(); }, 5000);
   renderStatus();
+}
+
+let ackPending = false, ackTurn = 0, appliedAckTurn = 0;
+export async function changeAcks(items, undo = false) {
+  if (!canEdit() || ackPending || !items.length) return;
+  ackPending = true;
+  const saved = [];
+  let failed = false;
+  try {
+    for (let i = 0; i < items.length; i += 500) {
+      const batch = items.slice(i, i + 500);
+      await ackItems(batch, undo);
+      saved.push(...batch);
+    }
+  } catch (e) {
+    failed = true;
+  } finally {
+    ackPending = false;
+    if (saved.length) { ackTurn++; refresh(); }
+  }
+  const undoItems = undo ? items.slice(saved.length) : saved;
+  const action = undoItems.length ? [undo ? 'Retry' : 'Undo', () => changeAcks(undoItems, true)] : null;
+  if (failed) flash(undo ? 'Could not undo acknowledgment' : 'Could not acknowledge', action);
+  else if (undo) flash('Acknowledgment undone');
+  else flash(saved.length === 1 ? 'Acknowledged' : 'Acknowledged ' + saved.length + ' items', action);
 }
 
 // The graph or the whole arrangement was replaced: build the model, give new windows
@@ -41,6 +67,7 @@ export function rebuild() {
   const area = visibleArea();
   const {saveChanged, seeds, patch, visibilityChanged} = placeMissing(area.w, area.h);
   if (visibilityChanged) app.model = buildModel(app.graph, app.arr, layout, app.shared);
+  reconcileLinkEdit();
   let membersTidied = false;
   if (canEdit() && !app.unsaved) {
     const c = conflicts(scene());
@@ -194,7 +221,9 @@ export async function syncArrangement() {
       rebuild();
       restoreView();
     }
+    const recovered = recovering;
     recovering = false;
+    if (recovered && appliedAckTurn !== ackTurn) refresh();
     if (changed || app.ui.refreshError) {
       app.ui.refreshError = null;
       if (app.model) renderPanels();
@@ -228,7 +257,7 @@ export async function changeLayout(op, fields = {}) {
   recovering = result === 'failed';
   transition = false;
   renderPanels();
-  if (app.ui.recent !== lastRecent) refresh();
+  if (app.ui.recent !== lastRecent || appliedAckTurn !== ackTurn) refresh();
   return result;
 }
 
@@ -269,7 +298,7 @@ export async function restoreNamedSave(id, name) {
     if (result === 'ok') { rebuild(); restoreView(); }
     else if (result === 'failed' && !app.unsaved) recovering = true;
   } catch (e) { flash('Not restored: ' + e.message); }
-  finally { transition = false; renderPanels(); if (app.ui.recent !== lastRecent) refresh(); }
+  finally { transition = false; renderPanels(); if (app.ui.recent !== lastRecent || appliedAckTurn !== ackTurn) refresh(); }
 }
 
 let lastRecent;
@@ -280,9 +309,11 @@ export async function refresh() {
   busy = true;
   document.getElementById('btn-refresh').classList.add('busy');
   const recent = app.ui.recent, first = !app.model, layoutId = currentLayout().id, turn = layoutTurn;
+  const ackVersion = ackTurn;
   try {
     const graph = await fetchGraph(recent);
-    if (transition || recovering || turn !== layoutTurn || layoutId !== currentLayout().id || recent !== app.ui.recent) {
+    if (ackVersion !== ackTurn) again = true;
+    else if (transition || recovering || turn !== layoutTurn || layoutId !== currentLayout().id || recent !== app.ui.recent) {
       if (lastRecent !== app.ui.recent) again = true;
     }
     else if (dragging) refreshWanted = true;
@@ -290,6 +321,7 @@ export async function refresh() {
       // Live asks every few seconds: redraw only when something other than the time changed.
       // An agent crossing a heat threshold is a change too, though only the time moved.
       lastRecent = recent;
+      appliedAckTurn = ackVersion;
       const heat = new Map(graph.agents.map(function (a) { return [a.id, heatOf(a, graph.generated)]; }));
       // Link timestamps matter only when they change whether or which way a link moves.
       const links = graph.links.map(({ wake, watch, attn, msg, ...link }) =>

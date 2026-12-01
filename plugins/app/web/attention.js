@@ -20,6 +20,11 @@ function load(key = KEY) {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 }
 
+export function ackPayload(items) {
+  return items.filter(it => it.role === 'acknowledgment' && it.content_hash)
+    .map(it => ({source: it.source, id: it.id, hash: it.content_hash}));
+}
+
 export function setSnooze(it, duration) {
   const pair = snoozeKeys.get(it);
   if (!pair) return;

@@ -1,6 +1,7 @@
 // Pointer input on the map: pan, zoom, dragging boxes and groups, hover, pinning and
 // the right-click menu.
 
+import { isDemo, isUuid, LINK_LIMIT, livePairs, pairKey } from './oversight.js';
 import { groupName } from './model.js';
 import { app, groupOf, LINK_COLORS } from './state.js';
 import { $, el, clamp, cleanName } from './util.js';
@@ -8,14 +9,14 @@ import { markSeen } from './attention.js';
 import { HUES, fillId, groupHue, scheme, theme } from './colors.js';
 import { CW, CH, framePixels } from './grid.js';
 import { addToGroup, applyPositions, createGroup, landing, openMembers, removeFromGroup, setCols, setStandalone, translateGroup, ungroup } from './layout.js';
-import { applyView, fitGroup, frames, linksOf, linksSetting, placeFrame, placeLinks, placeWin, sync, zoomAt } from './render.js';
-import { canEdit, changed, doPack, flash, layoutChanged, persistViewport, removeWindow, setBoxHidden, setLinkOverride, setDragging, setHover, setPin, togglePin } from './actions.js';
-import { closePopover, dismissTipOutside, syncTableSelection, toggleTip } from './panels.js';
+import { applyView, fitGroup, frames, linksOf, linksSetting, placeFrame, placeLinks, placeWin, renderLinkEdit, sync, zoomAt } from './render.js';
+import { canEdit, changed, doPack, flash, layoutChanged, persistViewport, refresh, removeWindow, setBoxHidden, setLinkOverride, setDragging, setHover, setPin, togglePin } from './actions.js';
+import { closePopover, dismissTipOutside, hideTip, syncTableSelection, toggleTip } from './panels.js';
 import { isDrawerOpen, openRoadmapDrawer, syncDrawerWithAgent } from './drawer.js';
 
 const stage = $('stage'), layerFg = $('layer-fg'), layerFrames = $('layer-frames');
 const landingEl = $('landing'), dots = $('dots'), menu = $('menu');
-const CHROME = '#table-panel, #index, #view';
+const CHROME = '#table-panel, #index, #view, #link-edit-bar';
 
 function groupById(id) { return app.arr.groups.filter(function (g) { return g.id === id; })[0]; }
 
@@ -90,6 +91,7 @@ function endDrag(d, apply) {
 
 stage.addEventListener('pointerdown', function (e) {
   if (!canEdit() || e.button !== 0 || e.ctrlKey || e.metaKey || e.target.closest(CHROME + ', .agent-open, .rm-chip, .open-chip, .ack-pill')) return;
+  if (app.ui.linkEdit && e.target.closest('.agent')) return;
   closeMenu(); closePopover();
   const title = e.target.closest('.frame-title'), winEl = e.target.closest('.win');
   const view = app.ui.view;
@@ -162,6 +164,65 @@ stage.addEventListener('wheel', function (e) {
   zoomAt(e.clientX - box.left, e.clientY - box.top, Math.exp(-e.deltaY * (e.ctrlKey ? 0.011 : 0.0017)));
 }, { passive: false });
 
+/* ---------- oversight editing ---------- */
+function enterLinkEdit(observerId = null) {
+  if (!canEdit() || isDemo()) return;
+  closeMenu(); closePopover(); hideTip();
+  if (!app.ui.linkEdit) app.ui.linkEdit = { observerId, ops: new Map() };
+  else app.ui.linkEdit.observerId = observerId;
+  renderLinkEdit();
+}
+
+export function exitLinkEdit() {
+  if (!app.ui.linkEdit) return false;
+  app.ui.linkEdit = null;
+  closeMenu();
+  renderLinkEdit();
+  $('btn-edit-links').focus({ preventScroll: true });
+  return true;
+}
+
+function editAgent(id) {
+  const edit = app.ui.linkEdit, a = app.model.byId.get(id);
+  if (!a || !isUuid(id) || !canEdit()) return;
+  const live = livePairs();
+  if (!edit.observerId) {
+    if (a.win.closed && ![...live].some(key => key.startsWith(id.toUpperCase() + ':'))) {
+      flash('Closed window'); return;
+    }
+    edit.observerId = id;
+  } else if (edit.observerId.toUpperCase() === id.toUpperCase()) {
+    edit.observerId = null;
+  } else {
+    const observer = app.model.byId.get(edit.observerId);
+    if (!observer) return;
+    const key = pairKey(observer.id, id);
+    if (!edit.ops.delete(key)) {
+      const exists = live.has(key);
+      if (!exists && (observer.win.closed || a.win.closed)) { flash('Closed window'); return; }
+      if (edit.ops.size >= LINK_LIMIT) { flash('Limit 25 changes'); return; }
+      edit.ops.set(key, { action: exists ? 'unlink' : 'link', observer: observer.id.toUpperCase(), target: id.toUpperCase() });
+    }
+    edit.applied = false;
+  }
+  renderLinkEdit();
+}
+
+$('btn-edit-links').addEventListener('click', () => { if (!exitLinkEdit()) enterLinkEdit(); });
+$('btn-done-links').addEventListener('click', exitLinkEdit);
+$('btn-clear-links').addEventListener('click', () => {
+  app.ui.linkEdit.ops.clear();
+  app.ui.linkEdit.applied = false;
+  renderLinkEdit();
+  $('btn-done-links').focus();
+});
+$('btn-apply-links').addEventListener('click', e => {
+  if (!e.currentTarget.hasAttribute('href') || isDemo() || !app.ui.linkEdit) { e.preventDefault(); return; }
+  app.ui.linkEdit.applied = true;
+  setTimeout(refresh, 1200);
+  setTimeout(refresh, 3000);
+});
+
 /* ---------- click: agent card, chat link, or highlight pin ---------- */
 document.addEventListener('click', function (e) {
   if (!swallowClick && !e.target.closest('#tip')) dismissTipOutside(e.target.closest('.agent'));
@@ -171,13 +232,19 @@ stage.addEventListener('keydown', function (e) {
   if (e.key !== 'Enter' || !e.target.matches('.agent')) return;
   e.preventDefault();
   if (e.repeat) return;
-  if (e.metaKey || e.ctrlKey) e.target.querySelector('.agent-open')?.click();
+  if (app.ui.linkEdit) editAgent(e.target.dataset.id);
+  else if (e.metaKey || e.ctrlKey) e.target.querySelector('.agent-open')?.click();
   else toggleTip(e.target.dataset.id);
 });
 stage.addEventListener('click', function (e) {
   if (swallowClick) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.target.closest(CHROME)) return;
   const chip = e.target.closest('.agent'), winEl = e.target.closest('.win');
+  if (chip && app.ui.linkEdit) {
+    e.preventDefault(); e.stopPropagation();
+    editAgent(chip.dataset.id);
+    return;
+  }
   const rmChip = e.target.closest('.rm-chip');
   if (rmChip) {
     e.preventDefault(); e.stopPropagation();
@@ -291,7 +358,7 @@ function resolveMenuTarget(st) {
 }
 
 function menuSig(st, t) {
-  if (st.kind === 'agent') return JSON.stringify([t.name, !!(t.needs && !t.seen), setting('agents', t.id), app.ui.pin, app.ui.obfuscate]);
+  if (st.kind === 'agent') return JSON.stringify([t.name, t.win.closed, isDemo(), !!(t.needs && !t.seen), setting('agents', t.id), app.ui.pin, app.ui.obfuscate]);
   if (st.kind === 'window') {
     const w = app.arr.windows[t.id] || {};
     return JSON.stringify([t.title, t.agents.length > 0, !!t.closed, groupOf(t.id)?.id || null,
@@ -454,6 +521,7 @@ function agentMenu(a) {
     });
     mSep();
   }
+  if (!isDemo() && !a.win.closed && isUuid(id)) mItem('Oversee...', () => enterLinkEdit(id));
   linkRows('agents', id, a.sourceName);
   mSep();
   pinItem({ kind: 'agent', id: id });

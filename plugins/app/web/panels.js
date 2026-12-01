@@ -4,11 +4,11 @@
 import { app, currentLayout, groupOf } from './state.js';
 import { $, el, ago, byName, clamp, cleanName, fmtTokens, plural, store } from './util.js';
 import { groupByPrefix, openMembers } from './layout.js';
-import { duration, groupName, layoutName, stateText, wakingLanes } from './model.js';
+import { cliOrder, duration, groupName, layoutName, stateText, wakingLanes } from './model.js';
 import { addSave, deleteSave, listSaves } from './server.js';
 import { CRIT, WARN, centerOn, fit, fitGroup, fitWindow, frames, workspaceLink } from './render.js';
-import { attentionIcon, bellIcon, itemMeta, markAckSeen, setSnooze } from './attention.js';
-import { canEdit, changeLayout, changed, flash, rebuild, restoreNamedSave, retry, setBoxHidden, setHover, setPin } from './actions.js';
+import { ackPayload, attentionIcon, bellIcon, itemMeta, markAckSeen, setSnooze } from './attention.js';
+import { canEdit, changeAcks, changeLayout, changed, flash, rebuild, restoreNamedSave, retry, setBoxHidden, setHover, setPin } from './actions.js';
 import { openRoadmapDrawer } from './drawer.js';
 
 const STALE_MINUTES = 15;
@@ -23,6 +23,27 @@ function names(list, pick, hiddenCount) {
   return list.length ? list.length + ': ' + shown + more + hid : (hiddenCount ? 'none drawn' + hid : 'none');
 }
 
+function appendAckControl(parent, items, bulk = false) {
+  const payload = ackPayload(items);
+  if (payload.length < (bulk ? 2 : 1) || !canEdit()) return;
+  const button = el('button', bulk ? 'ack-all' : 'ack-one', bulk ? 'Ack all' : 'Ack');
+  button.type = 'button';
+  button.addEventListener('click', () => changeAcks(payload));
+  parent.appendChild(button);
+}
+
+function ackHeading() {
+  const head = el('div', 't-sec-head ack-heading');
+  head.appendChild(el('span', '', 'Awaiting acknowledgment'));
+  return head;
+}
+
+function addAckAll(head, items) {
+  const controls = el('span', 'item-controls');
+  appendAckControl(controls, items, true);
+  if (controls.hasChildNodes()) head.appendChild(controls);
+}
+
 function itemControls(it) {
   const controls = el('span', 'item-controls');
   function button(label, duration) {
@@ -35,7 +56,11 @@ function itemControls(it) {
     });
     controls.appendChild(b);
   }
-  if (it.attention && it.role !== 'acknowledgment') {
+  if (it.role === 'acknowledgment') {
+    appendAckControl(controls, [it]);
+    return controls.hasChildNodes() ? controls : null;
+  }
+  if (it.attention) {
     if (it.snoozedUntil) {
       const until = new Date(it.snoozedUntil);
       const hhmm = [until.getHours(), until.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
@@ -64,8 +89,8 @@ function itemDotClass(it) {
 
 function renderAckSection(ackItems) {
   if (!ackItems || !ackItems.length) return;
-  const head = el('div', 't-sec-head');
-  head.appendChild(el('span', '', 'Awaiting acknowledgment'));
+  const head = ackHeading();
+  addAckAll(head, ackItems);
   tip.appendChild(head);
   const list = el('ul', 't-items');
   ackItems.forEach(function (it) {
@@ -76,6 +101,8 @@ function renderAckSection(ackItems) {
     const body = el('span', 't-body'), meta = itemMeta(it);
     body.appendChild(el('span', 't-reason', it.title));
     if (meta) body.appendChild(el('span', 't-meta', meta));
+    const controls = itemControls(it);
+    if (controls) body.appendChild(controls);
     li.appendChild(body);
     list.appendChild(li);
   });
@@ -456,11 +483,11 @@ export function renderStatus() {
   const s = $('status');
   let text = null, action = null;
   if (app.unsaved) { text = 'Not saved: ' + app.unsaved.reason; action = ['Retry', retry]; }
-  else if (app.flash) text = app.flash;
+  else if (app.flash) ({text, action} = app.flash);
   else if (app.tooClose) text = plural(app.tooClose, 'box is', 'boxes are') + ' too close';
   s.textContent = '';
   s.hidden = !text;
-  s.classList.toggle('info', !action);   // a plain notice carries no warning mark
+  s.classList.toggle('info', !app.unsaved);   // a plain notice carries no warning mark
   if (!text) return;
   s.appendChild(el('span', '', text));
   if (action) {
@@ -536,6 +563,7 @@ export function renderPanels() {
   items.classList.toggle('waiting', barActive.length > 0);
   if (popover.dataset.kind === 'attention') fillAttention();
 
+  renderCliLegend(m.agents);
   const notes = [];   // only what is wrong now; the counts of hidden agents are in the table's data, not the footer
   if (!m.appRunning) notes.push('run states (RepoPrompt CE is not running)');
   m.warnings.forEach(function (w) { notes.push(String(w).replace(/\.$/, '')); });
@@ -555,6 +583,24 @@ export function renderPanels() {
   renderAge();
   renderIndex();
   renderTable();
+}
+
+function renderCliLegend(agents) {
+  const rank = a => cliOrder.get(a.cli) ?? cliOrder.size;
+  const distinct = new Map();
+  for (const a of agents) {
+    const key = a.cliName + '\0' + a.abbr + '\0' + a.cliClass;
+    const existing = distinct.get(key);
+    if (!existing || rank(a) < rank(existing)) distinct.set(key, a);
+  }
+  const clis = [...distinct.values()].sort((a, b) => rank(a) - rank(b) ||
+    a.cliName.localeCompare(b.cliName) || (a.cliName < b.cliName ? -1 : a.cliName > b.cliName ? 1 : 0));
+  $('lg-clis').replaceChildren(...clis.map(a => {
+    const item = el('span', 'item');
+    item.append(el('span', 'sw ' + a.cliClass), a.cliName + ' (' + a.abbr + ')');
+    return item;
+  }));
+  $('lg-clis-sep').hidden = !clis.length;
 }
 
 /* ---------- group index ---------- */
@@ -724,16 +770,27 @@ function fillAttention() {
   popover.textContent = '';
   popover.dataset.kind = 'attention';
   if (!list.length) { closePopover(); return; }
-  popover.appendChild(el('div', 'p-title', 'Attention'));
-  list.forEach(function (it) {
-    const row = el('div', 'p-item' + (it.snoozedUntil ? ' snoozed' : ' alert'));
+  const acks = list.filter(it => it.role === 'acknowledgment');
+  const attention = list.filter(it => it.role !== 'acknowledgment');
+  function rowFor(it) {
+    const row = el('div', 'p-item' + (it.role === 'acknowledgment' ? ' ack' : it.snoozedUntil ? ' snoozed' : ' alert'));
     row.appendChild(el('div', 'p-name', it.title));
     const meta = [it.sourceTitle, itemMeta(it)].filter(Boolean).join(' · ');
     if (meta) row.appendChild(el('div', 'p-sub', meta));
     const controls = itemControls(it);
     if (controls) row.appendChild(controls);
     popover.appendChild(row);
-  });
+  }
+  if (acks.length) {
+    const head = ackHeading();
+    addAckAll(head, acks);
+    popover.appendChild(head);
+    acks.forEach(rowFor);
+  }
+  if (attention.length) {
+    popover.appendChild(el('div', 'p-title', 'Attention'));
+    attention.forEach(rowFor);
+  }
 }
 
 export function openAttention(anchor) {

@@ -20,6 +20,7 @@ Usage:
   python3 agents_map.py --json       print one snapshot and exit
 """
 import argparse
+import datetime
 import glob
 import json
 import os
@@ -27,6 +28,7 @@ import plistlib
 import re
 import shlex
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1076,15 +1078,114 @@ RESPONSE_HEADERS = (
 )
 
 
+ACK_HASH = re.compile(r"[0-9a-f]{64}")
+
+
+def ack_items(data):
+    items, undo = data.get("items"), data.get("undo", False)
+    if not isinstance(items, list) or not 1 <= len(items) <= 500 or not isinstance(undo, bool):
+        raise Invalid("ack request")
+    changes = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise Invalid("ack item")
+        source, item_id, digest = (item.get(k) for k in ("source", "id", "hash"))
+        if not all(isinstance(s, str) and s.strip() and "/" not in s for s in (source, item_id)):
+            raise Invalid("ack item key")
+        changes[source + "/" + item_id] = _id(digest, ACK_HASH, "ack hash")
+    return changes, undo
+
+
+class AckStore:
+    def __init__(self, state_dir, memory_only):
+        self.dir = state_dir
+        self.path = None if memory_only else os.path.join(state_dir, "acks.json")
+        self.lock = threading.Lock()
+        self.memory = {}
+
+    def snapshot(self):
+        if self.path is None:
+            return self.memory
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return {}
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise OSError("not a regular acknowledgment store")
+            try:
+                doc = json.load(handle)
+            except (ValueError, RecursionError) as error:
+                raise OSError("invalid acknowledgment store") from error
+        if not isinstance(doc, dict) or doc.get("version") != 1 or not isinstance(doc.get("acks"), dict):
+            raise OSError("invalid acknowledgment store")
+        return doc["acks"]
+
+    def update(self, changes, undo, collections_file):
+        with self.lock:
+            acks = dict(self.snapshot())
+            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            for key, digest in changes.items():
+                if not undo:
+                    acks[key] = {"hash": digest, "acked_at": now}
+                elif ack_hash(acks, key) == digest:
+                    del acks[key]
+            if acks and collections_file:
+                entries, _ = tasks.read_registry(collections_file)
+                sources = {key.partition("/")[0] for key in acks}
+                entries = [e for e in entries if e["id"] in sources and tasks._is_ack_entry(e)]
+                blocks, _ = tasks.load_collections(entries, [])
+                open_ids = {b["id"]: {it["id"] for it in b["items"]} for b in blocks
+                            if b.get("role") == "acknowledgment" and not b.get("incomplete")}
+                for key in list(acks):
+                    source, _, item_id = key.partition("/")
+                    if source in open_ids and item_id not in open_ids[source]:
+                        del acks[key]
+            if self.path is None:
+                self.memory = acks
+                return
+            fd, tmp = tempfile.mkstemp(prefix=".acks-", dir=self.dir)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    json.dump({"version": 1, "acks": acks}, handle, separators=(",", ":"))
+                os.replace(tmp, self.path)
+            finally:
+                try:
+                    os.unlink(tmp)
+                except FileNotFoundError:
+                    pass
+
+
+def ack_hash(acks, key):
+    entry = acks.get(key)
+    return entry.get("hash") if isinstance(entry, dict) else None
+
+
+def filter_acks(data, acks):
+    for block in data.get("collections", []):
+        if block.get("role") != "acknowledgment":
+            continue
+        items = [it for it in block["items"] if not it.get("content_hash") or
+                 it["content_hash"] != ack_hash(acks, block["id"] + "/" + it["id"])]
+        lanes = {}
+        for it in items:
+            if it["agent"]:
+                slot = lanes.setdefault(it["agent"], {"lane": it["lane"], "open": 0, "attention": 0})
+                slot["open"] += 1
+                slot["attention"] += bool(it["attention"])
+        block.update(items=items, open=len(items), attention=sum(bool(it["attention"]) for it in items), lanes=lanes)
+
+
 class MapServer(ThreadingHTTPServer):
     daemon_threads = True
     # A page load asks for all its files at once. The default backlog of 5 dropped one
     # request in about 25 loads, which left the page blank.
     request_queue_size = 128
 
-    def __init__(self, port, collect, store, web_dir=WEB_DIR, collections_file=None):
+    def __init__(self, port, collect, store, web_dir=WEB_DIR, collections_file=None, *, demo_mode=False):
         self.collect = collect
         self.store = store
+        self.acks = AckStore(store.dir, demo_mode or collect is demo.collect)
         self.collections_file = collections_file if collections_file is not None else os.path.join(store.dir, "collections.json")
         # the only files ever served: names found in the page folder at start
         self.static = {name: os.path.join(web_dir, name) for name in os.listdir(web_dir) if STATIC_NAME_RE.match(name)}
@@ -1180,6 +1281,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply_json(200, store.current())
             if method == "PUT" and path == "/api/arrangement":
                 return self.reply_json(200, store.put(data))
+            if method == "POST" and path == "/api/ack":
+                changes, undo = ack_items(data)
+                try:
+                    self.server.acks.update(changes, undo, self.server.collections_file)
+                except OSError as error:
+                    print("acknowledgment write failed: %r" % error, file=sys.stderr)
+                    return self.reply_json(500, {"error": "could not save acknowledgments"})
+                return self.reply_json(200, {"ok": True, "count": len(changes)})
             if method == "POST" and path in ("/api/undo", "/api/redo"):
                 return self.reply_json(200, store.step(data.get("base_rev"), -1 if path == "/api/undo" else 1))
             if method == "GET" and path == "/api/saves":
@@ -1227,6 +1336,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as error:  # the server must outlive any unreadable app state
             print("collection failed: %r" % error, file=sys.stderr)
             return self.reply_json(503, {"error": "app data unreadable"})
+        try:
+            filter_acks(data, self.server.acks.snapshot())
+        except OSError as error:
+            print("acknowledgment read failed: %r" % error, file=sys.stderr)
+            data["warnings"] = (["Acknowledgments are unreadable."] + data["warnings"])[:20]
         self.reply_json(200, data)
 
     def roadmaps_list(self):
@@ -1589,7 +1703,7 @@ def serve(args, collect, forbidden):
     url = "http://127.0.0.1:%d/" % args.port
     store = Store(args.state_dir, forbidden=forbidden)
     try:
-        server = MapServer(args.port, collect, store, collections_file=args.collections)
+        server = MapServer(args.port, collect, store, collections_file=args.collections, demo_mode=args.demo)
     except OSError:
         if args.demo:
             raise SystemExit("port %d is in use; pass --port" % args.port)
