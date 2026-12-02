@@ -6,7 +6,7 @@ import { fit, fitWindow } from './render.js';
 import { boot, canEdit, changeLayout, changed, doPack, expireSnoozes, flushViewport, history, rebuild, redraw, refresh, refreshFromServer, syncArrangement, setAutopack, setCounts, setDark, setHover, setLinks, setLive, setPin, setRecent, setWake, syncThemeColor } from './actions.js';
 import { idle } from './server.js';
 import { activeQuery, applyFilter, closePopover, groupByName, isActiveQuery, hideTip, initLegend, openAttention, openLayouts, openSaveForm, openSaves, queryKey, renderIndex, renderView, syncTableSelection, toggleTable } from './panels.js';
-import { cancelDrag, closeMenu, exitLinkEdit } from './interact.js';
+import { cancelDrag, closeMenu } from './interact.js';
 import { closeRoadmapDrawer, collapseRoadmapDrawer, expandRoadmapDrawer, openRoadmapDrawer, setDrawerPreset, syncDrawerObfuscate } from './drawer.js';
 
 const search = $('search');
@@ -120,8 +120,7 @@ document.addEventListener('keydown', function (e) {
   const typing = e.target instanceof HTMLInputElement && e.target.type !== 'checkbox';   // a focused switch still lets keys through
   if (e.key === 'Escape') {
     hideTip();
-    const cancelledDrag = cancelDrag();
-    if (exitLinkEdit() || cancelledDrag || closeMenu()) return;
+    if (cancelDrag() || closeMenu()) return;
     if (closeRoadmapDrawer()) return;
     if (!$('view-panel').hidden) { toggleView(false); return; }
     if (!$('popover').hidden) { closePopover(true); return; }

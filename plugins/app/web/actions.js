@@ -1,7 +1,6 @@
 // What the map can do, as functions the input handlers call: refresh, record a
 // change, undo, tidy, pin. Each keeps the drawing, the panels and the server in step.
 
-import { reconcileLinkEdit } from './oversight.js';
 import { app, currentLayout, membership } from './state.js';
 import { store } from './util.js';
 import { buildModel, heatOf, linkActivity } from './model.js';
@@ -23,10 +22,10 @@ export function setDragging(on) {
 }
 
 let flashTimer = 0;
-export function flash(text, action = null) {
+export function flash(text, action = null, duration = null) {
   app.flash = {text, action};
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(function () { app.flash = null; renderStatus(); }, 5000);
+  flashTimer = setTimeout(function () { app.flash = null; renderStatus(); }, duration ?? (action === null ? 5000 : 15000));
   renderStatus();
 }
 
@@ -34,6 +33,7 @@ let ackPending = false, ackTurn = 0, appliedAckTurn = 0;
 export async function changeAcks(items, undo = false) {
   if (!canEdit() || ackPending || !items.length) return;
   ackPending = true;
+  clearTimeout(flashTimer);
   const saved = [];
   let failed = false;
   try {
@@ -67,7 +67,6 @@ export function rebuild() {
   const area = visibleArea();
   const {saveChanged, seeds, patch, visibilityChanged} = placeMissing(area.w, area.h);
   if (visibilityChanged) app.model = buildModel(app.graph, app.arr, layout, app.shared);
-  reconcileLinkEdit();
   let membersTidied = false;
   if (canEdit() && !app.unsaved) {
     const c = conflicts(scene());

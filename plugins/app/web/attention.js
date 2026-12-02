@@ -282,7 +282,9 @@ export function itemStateText(it) {
 export function itemMeta(it) {
   const parts = [];
   const st = itemStateText(it);
-  if (st) parts.push(st);
+  const bareAckState = it.role === 'acknowledgment' && !it.stateDetail &&
+    (it.state === 'awaiting-user' || it.state === 'open');
+  if (st && !bareAckState) parts.push(st);
   if (it.overdue) parts.push('overdue');
   if (it.due) parts.push('due ' + it.due);
   if (it.blocked && it.state !== 'blocked') parts.push('blocked');

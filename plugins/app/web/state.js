@@ -15,7 +15,6 @@ export const app = {
   unsaved: null,        // {label, amend} of a change the server did not accept yet
   ui: {
     view: { k: 1, tx: 0, ty: 0, auto: true },   // auto: keep fitting on resize until the user pans or zooms
-    linkEdit: null,
     links: true,        // global links toggle
     recent: true,       // also show recent agents without links
     autopack: false,    // keep the map packed and fitted on changes

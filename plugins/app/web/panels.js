@@ -167,6 +167,7 @@ function renderAckRow(body, it, inTip) {
   const key = ackItemKey(it);
   const expandedAcks = inTip ? tipExpandedAcks : popoverExpandedAcks;
   const hasDetails = it.summary || it.recordSource || it.sourceUrl || it.next;
+  const head = el('div', 'ack-head');
   const controls = itemControls(it);
   let toggle, detail;
   function updateDetail() {
@@ -174,7 +175,7 @@ function renderAckRow(body, it, inTip) {
     toggle.setAttribute('aria-expanded', String(expanded));
     if (expanded) {
       detail = ackDetail(it);
-      body.insertBefore(detail, controls);
+      body.appendChild(detail);
     } else detail?.remove();
   }
   if (hasDetails) {
@@ -192,10 +193,11 @@ function renderAckRow(body, it, inTip) {
       if (inTip && tipTarget) placeTip(tipTarget);
       panel.scrollTop = scrollTop;
     });
-    body.appendChild(toggle);
-  } else body.appendChild(el('div', titleClass, it.title));
+    head.appendChild(toggle);
+  } else head.appendChild(el('div', titleClass, it.title));
+  if (controls) head.appendChild(controls);
+  body.appendChild(head);
   if (meta) body.appendChild(el('div', inTip ? 't-meta' : 'p-sub', meta));
-  if (controls) body.appendChild(controls);
   if (toggle) updateDetail();
 }
 
@@ -596,21 +598,28 @@ export function toggleTable(show) {
 }
 
 /* ---------- bar: stats, status, history, snapshot age ---------- */
+let lastStatus;
 export function renderStatus() {
   const s = $('status');
   let text = null, action = null;
   if (app.unsaved) { text = 'Not saved: ' + app.unsaved.reason; action = ['Retry', retry]; }
   else if (app.flash) ({text, action} = app.flash);
   else if (app.tooClose) text = plural(app.tooClose, 'box is', 'boxes are') + ' too close';
+  const [actionLabel, actionFn] = action || [];
+  const unsaved = !!app.unsaved;
+  // Keep the live button in place during refreshes so an in-progress click survives.
+  if (lastStatus && lastStatus.text === text && lastStatus.actionLabel === actionLabel &&
+      lastStatus.actionFn === actionFn && lastStatus.unsaved === unsaved) return;
+  lastStatus = {text, actionLabel, actionFn, unsaved};
   s.textContent = '';
   s.hidden = !text;
-  s.classList.toggle('info', !app.unsaved);   // a plain notice carries no warning mark
+  s.classList.toggle('info', !unsaved);   // a plain notice carries no warning mark
   if (!text) return;
   s.appendChild(el('span', '', text));
   if (action) {
-    const b = el('button', '', action[0]);
+    const b = el('button', '', actionLabel);
     b.type = 'button'; b.id = 'btn-status';
-    b.addEventListener('click', action[1]);
+    b.addEventListener('click', actionFn);
     s.appendChild(b);
   }
 }
