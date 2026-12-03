@@ -4,6 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
+| [0.10.4](https://github.com/crstdr/minibrain/compare/v0.10.3...v0.10.4) | `.agents/skills/reflect/SKILL.md`: Destinations. |
 | [0.10.3](https://github.com/crstdr/minibrain/compare/v0.10.2...v0.10.3) | Nothing. |
 | [0.10.2](https://github.com/crstdr/minibrain/compare/v0.10.1...v0.10.2) | `AGENTS.md`: Resume and Checkpoint. `tools/minibrain.py`: take the helper whole. If you use RepoPrompt CE, update the NAME line in [host guidance](hosts/repoprompt.md). |
 | [0.10.1](https://github.com/crstdr/minibrain/compare/v0.10...v0.10.1) | Nothing. If you use the [app](plugins/app/SETUP.md#update-stop-remove), update it and replace the MAP line in your [RepoPrompt CE guidance](hosts/repoprompt.md). |
@@ -39,6 +40,10 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.4.2](https://github.com/crstdr/minibrain/compare/v0.3.1...v0.4.2) | nothing |
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
+
+## 0.10.4
+
+- Reflection now checks whether another agent can find a saved item from `AGENTS.md`. When notes no longer fit the work, it can propose a collection, a subject space or a reorganization. Moving existing records still requires your approval.
 
 ## 0.10.3
 
