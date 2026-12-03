@@ -41,11 +41,11 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 ## 0.10.2
 
-- At startup and before saving, agents can check whether you acknowledged an outcome in the app. The helper reports only open records that still match what you acknowledged. It leaves the notes alone.
-- On hosts that support session titles, primary sessions keep their recorded agent name across tasks. Helpers keep their assigned title or use a short task name.
-- In Agents Map, use Ack on one notification or Ack all on a list. Undo stays clickable during refresh. Acknowledging hides the current version of a record without editing its note. If the record changes, it can appear again.
-- Acknowledgment rows use less space. Expand a row to read its summary, or its source and next step when it has no summary. Obfuscate hides these details and their links.
-- The footer legend lists the agent CLIs shown on the map. Pack and auto-pack carry forward from 0.10.1.
+- In Agents Map, click **Ack** to hide one notification or **Ack all** to hide the whole list. **Undo** works for either action, even while the map refreshes. The original note stays unchanged. If the agent edits it, the notification can appear again.
+- At startup and before saving, agents can check which notifications you've acknowledged. A note only shows up in that check if it's still open and matches the version you saw.
+- Notification rows take up less space. Expand a row to read its summary. If there's no summary, you'll see the source and next step instead. Turn on **Obfuscate** to hide those details and links.
+- The map's footer legend lists only the command-line tools used by agents on the map.
+- On hosts that support session titles, a primary session keeps its agent's name when the task changes. Helpers keep their assigned title or use a short task name.
 
 ## 0.10.1
 
