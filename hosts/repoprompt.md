@@ -3,7 +3,7 @@
 Add this block to `AGENTS.md`, after the XML blocks at the top, when the brain is used in RepoPrompt CE. Keep its overseer clauses only for an assigned overseer role.
 
 <rpce_tooling_guidance>
-- NAME — Title your lane `<name>` if you have a recorded agent name; otherwise keep a title the user or your creating overseer gave, or use a task name of a few words.
+- NAME — Set the session title with `set_status(session_name: ...)`.
 - ORACLES — Reserve for consequential advice, reviews or second opinions, normally one-shot rather than frequent back-and-forth. Prepare focused, sufficient context first; use Context Builder when useful. Weigh the benefit against cost, delay and urgency. Follow agreed user preferences and delegation; otherwise ask first. Authorised built-in workflows cover their scoped Oracle use.
 - WORKFLOWS — For Investigate, Deep Plan, Orchestrate or Review, follow agreed user preferences and delegation; otherwise ask first. Choose by task; keep simple work direct. Answer workflow questions within stated preferences or delegated authority; clarify consequential gaps.
 - PLAN — Deep Plan for substantial new development or design; Investigate for diagnosis and research. Deep Plan offers up-front, mid-flow or hands-off user involvement.

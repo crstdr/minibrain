@@ -3,6 +3,7 @@
 
 check / check --staged: validate working tree / prospective commit; read-only.
 PROBLEMs fail; warnings don't. A pass proves structure, not completeness.
+acknowledgments: report matching local app acknowledgments without running Git checks.
 lock <name> / unlock <label>: acquisition-specific ownership, not enforcement.
 unlock --force requires user approval. No cross-clone coordination.
 commit [--label <label>] -m <message> [-m <paragraph>...] [--amend]: gated
@@ -31,7 +32,8 @@ With tools/collection.py installed, check also runs its collection checks and
 keeps record ids out of the bare-name link namespace. Staged checks require the
 extension to match the index except CRLF/LF endings and executable bits.
 Collection folders may not contain root control files, even before the extension
-is installed.
+is installed. Working-tree checks can also report matching local app acknowledgments
+without changing the records or the check result.
 
 Not checked: factual truth, complete capture, status/history order, section
 anchors, ordinary Markdown links, hidden skills or attachment retention/privacy.
@@ -39,6 +41,7 @@ anchors, ordinary Markdown links, hidden skills or attachment retention/privacy.
 
 from pathlib import Path, PurePosixPath
 import datetime
+import hashlib
 import importlib.util
 import json
 import os
@@ -552,6 +555,134 @@ def extension(staged=False):
     return module
 
 
+ACK_FOLDER = "collection.awaiting-acknowledgment"
+ACK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+ACK_FIELD = re.compile(r"- ([A-Za-z][\w-]*):(?:[ \t](.*)|$)")
+ACK_FIELDLIKE = re.compile(r"^\s*[-*+][ \t]+[^\s:]+[ \t]*:(?!//)")
+
+
+def read_ack_file(path, *, dir_fd=None, limit=-1):
+    # Refuse symlinks and avoid blocking on a FIFO in optional state or the inbox.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(path, flags, dir_fd=dir_fd)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not an ordinary file")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read(limit + 1 if limit >= 0 else -1)
+    finally:
+        os.close(fd)
+    if limit >= 0 and len(data) > limit:
+        raise ValueError("file too large")
+    return data.decode("utf-8")
+
+
+def ack_collection_id(registry, inbox):
+    """Use the app's registry path and first-valid-entry rules, not its role heuristic."""
+    entries = json.loads(read_ack_file(registry, limit=256 * 1024))
+    if isinstance(entries, dict) and entries.get("version") == 1 and entries["version"] is not True:
+        entries = entries.get("collections")
+    if not isinstance(entries, list):
+        return None
+    seen_ids, seen_paths = {"default"}, set()
+    for entry in entries[:50]:
+        if not isinstance(entry, dict):
+            continue
+        cid, path = entry.get("id"), entry.get("collection")
+        if (not isinstance(cid, str) or not ACK_ID.fullmatch(cid) or cid in seen_ids
+                or not isinstance(path, str) or not path.strip()
+                or any(entry.get(k) is not None and not isinstance(entry[k], str)
+                       for k in ("title", "lane", "lane-link"))):
+            continue
+        try:
+            path = os.path.expanduser(path.strip())
+            if not os.path.isabs(path):
+                path = os.path.normpath(registry.parent / path)
+            path = Path(path)
+            canonical = Path(os.path.realpath(path))
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if canonical in seen_paths:
+            continue
+        seen_ids.add(cid)
+        seen_paths.add(canonical)
+        if path.name != ACK_FOLDER or path.is_symlink():
+            continue
+        try:
+            # realpath need not normalize ancestor casing on a case-insensitive volume.
+            if canonical == inbox or canonical.samefile(inbox):
+                return cid
+        except OSError:
+            continue
+    return None
+
+
+def ack_record_open(text):
+    # As in the app, state is the first word of the first state header; only done is closed.
+    lines = iter(re.split(r"\r\n|\r|\n", text))
+    next(lines, "")  # App parsing starts after the title slot even if the title is invalid.
+    line = next(lines, "")
+    if not line.strip():
+        line = next(lines, "")
+    while line:
+        match = ACK_FIELD.fullmatch(line)
+        if match:
+            if match[1].lower() == "state":
+                return ((match[2] or "").split(maxsplit=1) or [""])[0] != "done"
+        elif not ACK_FIELDLIKE.match(line):
+            break
+        line = next(lines, "")
+    return True
+
+
+def app_acknowledgments():
+    """Return safe refs whose current open records match optional local app state."""
+    if (not all(hasattr(os, flag) for flag in ("O_NOFOLLOW", "O_NONBLOCK", "O_DIRECTORY"))
+            or os.open not in os.supports_dir_fd or os.listdir not in os.supports_fd):
+        return []
+    inbox = ROOT / ACK_FOLDER
+    try:
+        if not stat.S_ISDIR(inbox.lstat().st_mode):
+            return []
+        state = Path.home() / "Library" / "Application Support" / "minibrain"
+        cid = ack_collection_id(state / "collections.json", inbox)
+        if cid is None:
+            return []
+        document = json.loads(read_ack_file(state / "acks.json", limit=8 * 1024 * 1024))
+        if (not isinstance(document, dict) or type(document.get("version")) is not int
+                or document["version"] != 1 or not isinstance(document.get("acks"), dict)):
+            return []
+        acks = document["acks"]
+        folder = os.open(inbox, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            matched = []
+            for name in sorted(os.listdir(folder)):
+                if not name.endswith(".md") or not ACK_ID.fullmatch(name[:-3]):
+                    continue
+                ref = f"{cid}/{name[:-3]}"
+                ack = acks.get(ref)
+                if (not isinstance(ack, dict) or not isinstance(ack.get("acked_at"), str)
+                        or not ack["acked_at"].strip()):
+                    continue
+                try:
+                    text = read_ack_file(name, dir_fd=folder)
+                except (OSError, ValueError):
+                    continue
+                digest = hashlib.sha256(text.replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+                if ack.get("hash") == digest and ack_record_open(text):
+                    matched.append(ref)
+            return matched
+        finally:
+            os.close(folder)
+    except (OSError, ValueError, RuntimeError):
+        return []
+
+
+def report_acknowledgments():
+    for ref in app_acknowledgments():
+        print(f"notice: app acknowledgment for {ref}; review the open record for closure")
+
+
 def check(staged_view=False, allow_unborn=False, base="HEAD"):
     error = repository_error()
     if error:
@@ -753,6 +884,8 @@ def check(staged_view=False, allow_unborn=False, base="HEAD"):
         print("warning:", item)
     if not problems and not warnings:
         print("clean")
+    if not staged_view:
+        report_acknowledgments()
     return 1 if problems else 0
 
 
@@ -1008,9 +1141,15 @@ if __name__ == "__main__":
             print("usage: python3 tools/minibrain.py check [--staged]")
             sys.exit(2)
         sys.exit(check(staged_view=argv[1:] == ["--staged"]))
+    if cmd == "acknowledgments":
+        if argv[1:]:
+            print("usage: python3 tools/minibrain.py acknowledgments")
+            sys.exit(2)
+        report_acknowledgments()
+        sys.exit(0)
     handler = {"lock": lock, "unlock": unlock, "commit": commit}.get(cmd)
     if handler is None:
-        print("usage: python3 tools/minibrain.py [check [--staged] | lock <name> | unlock <label> | unlock --force\n"
+        print("usage: python3 tools/minibrain.py [check [--staged] | acknowledgments | lock <name> | unlock <label> | unlock --force\n"
               "        | commit [--label <label>] -m <message> [-m <paragraph>]... [--amend]]")
         sys.exit(2)
     sys.exit(handler(argv[1:]))

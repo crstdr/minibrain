@@ -1,6 +1,7 @@
 """Tests of the reference helper, not agent behaviour or the separate eval project."""
 import contextlib
 import errno
+import hashlib
 import importlib.util
 import io
 import json
@@ -28,6 +29,9 @@ class GitReferenceTests(unittest.TestCase):
                         GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="maintenance.auto",
                         GIT_CONFIG_VALUE_0="false", GIT_CONFIG_KEY_1="gc.auto", GIT_CONFIG_VALUE_1="0")
         self.root = Path(self.temp.name) / "brain"
+        self.home = self.root.parent / "home"
+        self.home.mkdir()
+        self.env["HOME"] = str(self.home)
         self.stage_fixture()
         self.git("commit", "-qm", "Synthetic fixture")
 
@@ -113,6 +117,113 @@ class GitReferenceTests(unittest.TestCase):
         self.assertIn("clean", self.tool("check"))
         self.assertEqual(self.git("status", "--porcelain").stdout, before)
         self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+
+    def acknowledgment_fixture(self, *, registry=None, version=1):
+        """Write only synthetic app state and return the inbox and state directories."""
+        if (not all(hasattr(os, flag) for flag in ("O_NOFOLLOW", "O_NONBLOCK", "O_DIRECTORY"))
+                or os.open not in os.supports_dir_fd or os.listdir not in os.supports_fd):
+            self.skipTest("safe acknowledgment reads require POSIX directory operations")
+        inbox = self.root / "collection.awaiting-acknowledgment"
+        inbox.mkdir(exist_ok=True)
+        state = self.home / "Library" / "Application Support" / "minibrain"
+        state.mkdir(parents=True, exist_ok=True)
+        path = os.path.relpath(inbox, state)
+        if registry is None:
+            registry = {"version": 1, "collections": [{"id": "brain-inbox", "collection": path}]}
+        (state / "collections.json").write_text(json.dumps(registry))
+        raw = b"# Private title\r\n\r\n- state: awaiting-user read this\r\n\r\nPrivate\rbody\r\n  "
+        (inbox / "outcome.md").write_bytes(raw)
+        normalized = b"# Private title\n\n- state: awaiting-user read this\n\nPrivate\rbody"
+        entry = {"hash": hashlib.sha256(normalized).hexdigest(), "acked_at": "2026-01-02T00:00:00Z"}
+        (state / "acks.json").write_text(json.dumps({"version": version, "acks": {"brain-inbox/outcome": entry}}))
+        return inbox, state
+
+    def test_app_acknowledgment_reaches_working_check_and_checkpoint(self):
+        inbox, state = self.acknowledgment_fixture()
+        self.git("add", "--", inbox.name)
+        self.stage_change()
+        notice = "notice: app acknowledgment for brain-inbox/outcome"
+        snapshot = {path: path.read_bytes() for path in [*state.iterdir(), *inbox.iterdir()]}
+        out = self.tool("check")
+        self.assertIn(notice, out)
+        self.assertNotIn("Private", out)
+        self.assertNotIn(str(state), out)
+        self.assertNotIn(notice, self.tool("check", "--staged"))
+        out = self.tool("commit", "-m", "Synthetic save")
+        self.assertEqual(out.count(notice), 1, out)
+        self.assertLess(out.index("working-tree check follows"), out.index(notice))
+        self.assertEqual({path: path.read_bytes() for path in snapshot}, snapshot)
+
+    def test_app_acknowledgment_snapshot_needs_no_git_or_brain_map(self):
+        inbox, state = self.acknowledgment_fixture()
+        note = inbox / "outcome.md"
+        original = note.read_bytes()
+        receipt = state / "acks.json"
+        saved = receipt.read_bytes()
+        self.assertNotIn("app acknowledgment", self.tool("lock", "Alpha"))
+        (self.root / "MAP.md").unlink()
+        self.assertNotIn("app acknowledgment", self.tool("check", "--staged"))
+        self.assertIn("app acknowledgment", self.tool("check", expected=1))
+        self.env["GIT_DIR"] = str(self.root / "unused-git-dir")
+        notice = "notice: app acknowledgment for brain-inbox/outcome; review the open record for closure\n"
+        self.assertEqual(self.tool("acknowledgments"), notice)
+        self.assertEqual(note.read_bytes(), original)
+        self.assertEqual(receipt.read_bytes(), saved)
+        self.assertIn("usage:", self.tool("acknowledgments", "--staged", expected=2))
+
+        note.write_bytes(original + b"Edited")
+        self.assertEqual(self.tool("acknowledgments"), "")
+        note.write_bytes(original)
+        self.assertEqual(self.tool("acknowledgments"), notice)
+        receipt.write_text('{"version":1,"acks":{}}')  # The app's Undo removes the matching entry.
+        self.assertEqual(self.tool("acknowledgments"), "")
+        self.assertEqual(note.read_bytes(), original)
+
+    def test_app_acknowledgment_ignores_stale_done_and_nonregular_records(self):
+        inbox, state = self.acknowledgment_fixture()
+        path = inbox / "outcome.md"
+        raw = path.read_bytes()
+        path.write_bytes(raw.replace(b"Private\rbody", b"Private\nbody"))
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        done = raw.replace(b"awaiting-user", b"done")
+        path.write_bytes(done)
+        acks = state / "acks.json"
+        doc = json.loads(acks.read_text())
+        doc["acks"]["brain-inbox/outcome"]["hash"] = hashlib.sha256(done.replace(b"\r\n", b"\n").strip()).hexdigest()
+        acks.write_text(json.dumps(doc))
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        self.acknowledgment_fixture()
+        target = self.home / "target.md"
+        target.write_bytes(raw)
+        path.unlink()
+        path.symlink_to(target)
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        if hasattr(os, "mkfifo"):
+            path.unlink()
+            os.mkfifo(path)
+            self.assertNotIn("app acknowledgment", self.tool("check"))
+
+    def test_app_acknowledgment_ignores_foreign_and_optional_state(self):
+        foreign = self.home / "collection.awaiting-acknowledgment"
+        foreign.mkdir()
+        inbox, state = self.acknowledgment_fixture(registry=[
+            {"id": "brain-inbox", "collection": str(foreign)},
+            {"id": "awaiting-acknowledgment", "collection": str(self.root / "collection.other")},
+        ])
+        (foreign / "outcome.md").write_bytes((inbox / "outcome.md").read_bytes())
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        for version in (2, True, 1.0, "1"):
+            with self.subTest(version=version):
+                self.acknowledgment_fixture(version=version)
+                self.assertNotIn("app acknowledgment", self.tool("check"))
+        self.acknowledgment_fixture()
+        acks = state / "acks.json"
+        acks.write_text("{")
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        acks.unlink()
+        self.assertNotIn("app acknowledgment", self.tool("check"))
+        (state / "collections.json").unlink()
+        self.assertNotIn("app acknowledgment", self.tool("check"))
 
     def test_intent_to_add_is_not_committed_but_a_staged_empty_file_is(self):
         self.write("topics/New.md", "# New\n")
