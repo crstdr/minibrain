@@ -4,7 +4,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 
 | Release | Changed in `starter/` |
 |---|---|
-| [0.11.0](https://github.com/crstdr/minibrain/compare/v0.10.1...v0.11.0) | `AGENTS.md`: Resume and Checkpoint. `tools/minibrain.py`: take the helper whole. If you use RepoPrompt CE, update the NAME line in [host guidance](hosts/repoprompt.md). |
+| [0.10.2](https://github.com/crstdr/minibrain/compare/v0.10.1...v0.10.2) | `AGENTS.md`: Resume and Checkpoint. `tools/minibrain.py`: take the helper whole. If you use RepoPrompt CE, update the NAME line in [host guidance](hosts/repoprompt.md). |
 | [0.10.1](https://github.com/crstdr/minibrain/compare/v0.10...v0.10.1) | Nothing. If you use the [app](plugins/app/SETUP.md#update-stop-remove), update it and replace the MAP line in your [RepoPrompt CE guidance](hosts/repoprompt.md). |
 | [0.10](https://github.com/crstdr/minibrain/compare/v0.9.1...v0.10) | `AGENTS.md`: Awaiting acknowledgment, Resume and Checkpoint step 2. `MEMORY.md`: [move pending acknowledgments](SETUP.md#migrating-acknowledgments) to `collection.awaiting-acknowledgment/`. |
 | [0.10-alpha.5](https://github.com/crstdr/minibrain/compare/v0.10-alpha.4...v0.10-alpha.5) | nothing. |
@@ -39,7 +39,7 @@ Upgrading: [procedure](SETUP.md#upgrading). Each row lists changed `starter/` fi
 | [0.3.1](https://github.com/crstdr/minibrain/compare/v0.3.0...v0.3.1) | `AGENTS.md`: Checkpoint |
 | [0.3.0](https://github.com/crstdr/minibrain/compare/v0.2.0...v0.3.0) | new structure (contract, skills, helper, starter files): adapt per [SETUP.md](SETUP.md) |
 
-## 0.11.0
+## 0.10.2
 
 - At startup and before saving, agents can check whether you acknowledged an outcome in the app. The helper reports only open records that still match what you acknowledged. It leaves the notes alone.
 - On hosts that support session titles, primary sessions keep their recorded agent name across tasks. Helpers keep their assigned title or use a short task name.
