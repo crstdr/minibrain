@@ -22,6 +22,10 @@ Update this folder with the memory system from https://github.com/crstdr/minibra
 
 Open your folder in Claude Code, Codex, OpenCode, pi or any agent-enabled editor, and paste the prompt above.
 
+## Local agent autonomy and empowerment
+
+You set the purpose of a brain and decide what its agents can do without asking. The agents doing the work decide how to organise what they learn. They can adapt their memory and working practices as the job changes. If they need more authority, they ask you.
+
 ## What you get
 
 - **Adapts to your folder.** Starts fresh or builds on existing instructions, conventions and knowledge, using short principles instead of rigid templates.

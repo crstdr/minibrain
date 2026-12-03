@@ -11,6 +11,12 @@ Read this guide; adapt the contents of [starter/](starter/AGENTS.md) into the de
 
 Existing minibrain? Start with [Upgrading](#upgrading).
 
+## Setting up a brain for another agent
+
+Leave a short setup note in the destination folder with the brain's purpose, the scope the user has delegated and a link to the [official minibrain release](https://github.com/make-work/minibrain/releases/latest). Leave installation to the agent that will work there. Don't copy another brain's instructions, memory or helper scripts.
+
+**Setup note example:** “This brain is for [purpose]. Your agreed scope is [scope]. Follow `SETUP.md` in [official release URL]. Preserve existing instructions and memory, and record the version you adopt. If minibrain is already installed, follow the upgrade instructions instead.”
+
 ## 1. Inspect
 
 - Read the source online or in a temporary checkout outside the destination; never clone this public distribution into private memory.
